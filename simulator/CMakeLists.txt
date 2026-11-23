@@ -11,6 +11,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(MOSAIQ_LINDHARD_AS_SUBPROJECT
+    "Build MosaiQ-Lindhard for parent CMake consumption (skip CLI/GTest; isolate public headers)"
+    OFF)
+option(MOSAIQ_LINDHARD_BUILD_TESTS
+    "Build MosaiQ-Lindhard CTest / GTest suite"
+    ON)
+
 # --- strict warnings (build contract from docs/simulator_architecture.md) ---
 if(MSVC)
     add_compile_options(/W4 /WX)
@@ -18,10 +25,12 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 endif()
 
-# --- release / debug defaults ---
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
-    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
+# --- release / debug defaults (top-level only; parents own their build type) ---
+if(NOT MOSAIQ_LINDHARD_AS_SUBPROJECT)
+    if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+        set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+        set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
+    endif()
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -33,8 +42,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     endif()
 endif()
 
-# --- mosaiq library (headers + Phase 1 core implementation) ---
-add_library(mosaiq STATIC
+# --- mosaiq_lindhard static library ---
+add_library(mosaiq_lindhard STATIC
     src/core/SincQuadrature.cpp
     src/core/FermiDirac.cpp
     src/core/RiemannZetaBorwein.cpp
@@ -45,22 +54,50 @@ add_library(mosaiq STATIC
     src/engine/PolyLogRPA.cpp
     src/engine/PlasmonPoleExtractor.cpp
     src/engine/StructureFactor.cpp
+    src/mosaiq_lindhard/CausalPrimitives.cpp
 )
-add_library(mosaiq::mosaiq ALIAS mosaiq)
+add_library(mosaiq::lindhard ALIAS mosaiq_lindhard)
+add_library(mosaiq::mosaiq ALIAS mosaiq_lindhard)
+# Standalone / legacy bare target name (top-level only to avoid parent collisions).
+if(NOT MOSAIQ_LINDHARD_AS_SUBPROJECT AND NOT TARGET mosaiq)
+    add_library(mosaiq ALIAS mosaiq_lindhard)
+endif()
 
-target_include_directories(mosaiq PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-    $<INSTALL_INTERFACE:include>
+target_compile_features(mosaiq_lindhard PUBLIC cxx_std_20)
+
+# Always need src/ privately for implementation TUs + CausalPrimitives.cpp.
+target_include_directories(mosaiq_lindhard
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_compile_features(mosaiq PUBLIC cxx_std_20)
+if(MOSAIQ_LINDHARD_AS_SUBPROJECT)
+    # HARD ODR isolation: export ONLY <mosaiq_lindhard/...> to parents.
+    target_include_directories(mosaiq_lindhard PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    )
+    message(STATUS
+        "MosaiQ-Lindhard: AS_SUBPROJECT=ON — public includes isolated to simulator/include")
+else()
+    # Standalone: keep legacy PUBLIC src/ for in-tree tests + public bridge.
+    target_include_directories(mosaiq_lindhard PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    )
+endif()
 
-add_executable(mosaiq_simulator src/main.cpp)
+if(NOT MOSAIQ_LINDHARD_AS_SUBPROJECT)
+    add_executable(mosaiq_simulator src/main.cpp)
+    target_link_libraries(mosaiq_simulator PRIVATE mosaiq::lindhard)
+endif()
 
-target_link_libraries(mosaiq_simulator PRIVATE mosaiq::mosaiq)
-
-# --- future unit tests (CTest) ---
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
+# --- tests (skipped entirely as subproject; never force GTest on parents) ---
+if(MOSAIQ_LINDHARD_BUILD_TESTS
+   AND NOT MOSAIQ_LINDHARD_AS_SUBPROJECT
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
     enable_testing()
     add_subdirectory(tests)
 endif()
