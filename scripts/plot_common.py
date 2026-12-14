@@ -20,6 +20,7 @@ from matplotlib.figure import Figure
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = PROJECT_ROOT / "output"
 OUTPUT_MISC_DIR = OUTPUT_DIR / "misc"
+OUTPUT_SPIN_POLARIZATION_DIR = OUTPUT_DIR / "spin-polarization"
 MANUSCRIPT_FIGURES_DIR = PROJECT_ROOT / "manuscript" / "figures"
 DEFAULT_FIG_FORMAT = "pdf"
 
@@ -84,6 +85,11 @@ def format_temperature_k(t_kelvin: float) -> str:
 def misc_output_path(name: str) -> Path:
     """Resolve an exploratory / non-manuscript figure path under output/misc/."""
     return OUTPUT_MISC_DIR / f"{Path(name).stem}.{DEFAULT_FIG_FORMAT}"
+
+
+def spin_polarization_output_path(name: str) -> Path:
+    """Resolve a spin-polarization diagnostic figure under output/spin-polarization/."""
+    return OUTPUT_SPIN_POLARIZATION_DIR / f"{Path(name).stem}.{DEFAULT_FIG_FORMAT}"
 
 
 def publish_manuscript_figure(source: Path) -> Path:

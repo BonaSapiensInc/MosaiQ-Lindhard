@@ -53,3 +53,4 @@ compile_commands.json
 # Simulator CLI output (regenerate via mosaiq_simulator)
 output/*.dat
 output/*.png
+output/spin-polarization/

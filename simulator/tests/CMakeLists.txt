@@ -182,6 +182,12 @@ target_compile_options(test_stage5_scr PRIVATE -UNDEBUG)
 
 add_test(NAME Stage5ScrTest COMMAND test_stage5_scr)
 
+add_executable(export_spin_polarization export_spin_polarization.cpp)
+
+target_link_libraries(export_spin_polarization PRIVATE mosaiq::mosaiq)
+
+target_compile_options(export_spin_polarization PRIVATE -UNDEBUG)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)
