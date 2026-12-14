@@ -19,7 +19,7 @@
 | Stage 2 longitudinal spin-layer design, unpolarized recovery gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 2) |
 | Stage 3 transverse bubble design, Goldstone gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 3) |
 | Stage 4 spin-channel Stoner denominator, sign dictionary, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 4) |
-| Stage 5 SCR `λ` design, $q_c$ / control window, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 5) |
+| Stage 5 SCR `λ` design, $q_c$ / $\omega_c$, $\langle m^2\rangle$ integral upgrade, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 5) |
 
 This file states the fence around stages `3–5`; Stage 5 detail lives only in the companion.
 
@@ -105,7 +105,7 @@ Defined as exit rules in the companion. Repeated here only as a boundary:
 |-------|-------------------|----------|
 | `3` Transverse bubble | `0–2` match | Reuse `ξ±` shifted by `Δ`. Needs `Δ` and `f↑ − f↓` in absolute energy; separate header `TransverseSpin.hpp` (`Stage3GoldstoneTest`). Goldstone / broken-gap Exit and Stage 4 denominator boundary are only in [`00_design_plan.md`](00_design_plan.md) Stage 3. Crystal CG is not a substitute |
 | `4` Stoner | `2` and `3` | Feed the engine’s `χ < 0` into `χ/(1 − Iχ)` unchanged (that suppresses). Sign dictionary, production vs Stage 3 test-local wrap, `StonerSpin.hpp` / `Stage4StonerTest`, and full Exit gates are only in [`00_design_plan.md`](00_design_plan.md) Stage 4. `W_ζ` is not `I`. `ii` / `ei` do not carry `I` |
-| `5` SCR `λ` | `0–4` | Use the `7/40` factor. Integrate the default mesh out to `q̄ = 50` or `ω̄ = 30` and call it Moriya. `ScrLambda.hpp` / `Stage5ScrTest`, $q_c$, `outside SCR control`, and full Exit gates are only in [`00_design_plan.md`](00_design_plan.md) Stage 5. Not the CLI default. Not `chi_spin_retarded` |
+| `5` SCR `λ` | `0–4` | Use the `7/40` factor. Integrate the default mesh out to `q̄ = 50` or `ω̄ = 30` and call it Moriya. `ScrLambda.hpp` / `Stage5ScrTest`, $q_c$ / $\omega_c$, $\langle m^2\rangle$ $\coth\cdot\operatorname{Im}$ upgrade, `outside SCR control`, and full Exit gates are only in [`00_design_plan.md`](00_design_plan.md) Stage 5. Not the CLI default. Not `chi_spin_retarded` |
 
 ---
 
