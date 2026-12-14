@@ -27,10 +27,13 @@ using mosaiq::density_of_states_spin;
 using mosaiq::evaluate_longitudinal_spin_lindhard;
 using mosaiq::evaluate_scr_longitudinal_fluctuation_probe;
 using mosaiq::evaluate_scr_longitudinal_from_stage4;
+using mosaiq::evaluate_scr_transverse_dynamic;
+using mosaiq::evaluate_scr_transverse_fluctuation_probe;
 using mosaiq::evaluate_scr_transverse_from_stage4;
 using mosaiq::evaluate_scr_transverse_probe;
 using mosaiq::evaluate_stoner_longitudinal;
 using mosaiq::evaluate_stoner_transverse;
+using mosaiq::evaluate_transverse_bare_dynamic;
 using mosaiq::evaluate_transverse_bare_static;
 using mosaiq::make_polarized_longitudinal_pair_from_zeta;
 using mosaiq::make_transverse_spin_state;
@@ -41,7 +44,9 @@ using mosaiq::scr_im_weight_factor;
 using mosaiq::scr_lambda_default;
 using mosaiq::scr_m2_prefactor;
 using mosaiq::scr_mean_square_moment_integral;
+using mosaiq::scr_mean_square_moment_integral_transverse;
 using mosaiq::scr_solve_lambda_for_m2_target;
+using mosaiq::scr_solve_lambda_for_m2_target_transverse;
 using mosaiq::spin_densities_from_polarization;
 using mosaiq::transverse_momentum_scale;
 
@@ -76,9 +81,11 @@ int main()
     const double n = number_density_from_rs(rs);
     const auto dens = spin_densities_from_polarization(n, zeta);
 
-    // Stage 4 transverse production response (bare → Stoner).
+    // Finite-T Path A / transverse state (shared kT).
+    const double kT = 0.02;  // Hartree; small but finite for coth path
     constexpr double Delta = 0.05;
-    const auto tstate = make_transverse_spin_state(dens.n_up, dens.n_down, Delta);
+    const auto tstate =
+        make_transverse_spin_state(dens.n_up, dens.n_down, Delta, kT);
     const double k_scale = transverse_momentum_scale(tstate);
     const double q = 1.0e-3 * k_scale;
     const auto chi_T0 = evaluate_transverse_bare_static(tstate, q);
@@ -86,8 +93,6 @@ int main()
     const auto chi_T4 = evaluate_stoner_transverse(chi_T0, I_T);
     require(chi_T4.real() > chi_T0.real(), "Stage 4 transverse is enhanced vs bare");
 
-    // Finite-T Path A pair for dynamical Im (shared kT).
-    const double kT = 0.02;  // Hartree; small but finite for coth path
     const auto pair = make_polarized_longitudinal_pair_from_zeta(
         n, zeta, kT, 1.0, 1.0);
     const double E_F_min = std::min(pair.up.E_F, pair.down.E_F);
@@ -191,6 +196,58 @@ int main()
     require(oversized_w.outside_scr_control,
             "omega_c at charge-mesh scale marks outside SCR control");
 
-    std::cout << "Stage 5 SCR lambda + <m^2> integral gates passed.\n";
+    // --- (5) 2nd Im path: transverse ⟨m²⟩_⊥ integral ---
+    ScrControlWindow window_T = window;
+    window_T.q_c = 0.25 * k_scale;
+    window_T.q_bar_max = 1.0 * k_scale;
+    window_T.omega_c = 0.25 * Delta;
+    window_T.omega_bar_max = 1.0 * Delta;
+
+    ScrIntegralMesh mesh_T = mesh;
+    const double m2T_0 = scr_mean_square_moment_integral_transverse(
+        tstate, I_T, 0.0, window_T.q_c, window_T.omega_c, kT, mesh_T);
+    require(m2T_0 > 0.0, "transverse integral <m^2>_perp at lambda=0 is positive");
+
+    const double m2T_target = 0.85 * m2T_0;
+    const double lambda_T = scr_solve_lambda_for_m2_target_transverse(
+        tstate, I_T, window_T.q_c, window_T.omega_c, kT, m2T_target, 2.0, mesh_T);
+    require(lambda_T > 0.0, "solved transverse integral lambda > 0");
+
+    const double qT = 0.05 * window_T.q_c;
+    const double wT = 0.05 * window_T.omega_c;
+    const auto chi_T_dyn0 = evaluate_scr_transverse_dynamic(tstate, qT, wT, I_T, 0.0);
+    const auto chi_T_bare = evaluate_transverse_bare_dynamic(tstate, qT, wT);
+    const auto chi_T_s0 = evaluate_stoner_transverse(chi_T_bare, I_T);
+    require(std::abs(chi_T_dyn0.real() - chi_T_s0.real()) < 1.0e-14
+                && std::abs(chi_T_dyn0.imag() - chi_T_s0.imag()) < 1.0e-14,
+            "transverse SCR lambda=0 restores Stage 4 dynamical response");
+
+    const auto probe_T = evaluate_scr_transverse_fluctuation_probe(
+        tstate, I_T, lambda_T, qT, wT, zeta, kT, window_T, mesh_T);
+    std::cout << "perp q_c = " << probe_T.q_c << "  omega_c = " << probe_T.omega_c
+              << "  lambda_T = " << probe_T.lambda
+              << "  m2T_0 = " << m2T_0 << "  m2T = " << probe_T.m2
+              << "  label = '" << probe_T.label << "'\n";
+    require(probe_T.q_c == window_T.q_c, "transverse probe records q_c");
+    require(probe_T.omega_c == window_T.omega_c, "transverse probe records omega_c");
+    require(!probe_T.outside_scr_control, "transverse probe inside SCR control");
+    require(probe_T.label.empty(), "transverse in-control label is empty");
+    require(probe_T.m2 < m2T_0,
+            "mode-coupling lambda reduces transverse <m^2>_perp vs lambda=0");
+
+    const auto outside_T = evaluate_scr_transverse_fluctuation_probe(
+        tstate, I_T, lambda_T, 2.0 * window_T.q_c, wT, zeta, kT, window_T, mesh_T);
+    require(outside_T.outside_scr_control,
+            "transverse q > q_c marks outside SCR control");
+    require(outside_T.label == "outside SCR control",
+            "transverse outside run carries outside SCR control label");
+
+    // 1st Im path still positive after 2nd-path exercise (regression).
+    require(scr_mean_square_moment_integral(
+                pair, I_L, 0.0, window.q_c, window.omega_c, kT, mesh)
+                > 0.0,
+            "longitudinal 1st Im path remains positive after 2nd-path checks");
+
+    std::cout << "Stage 5 SCR lambda + <m^2> L/T integral gates passed.\n";
     return 0;
 }

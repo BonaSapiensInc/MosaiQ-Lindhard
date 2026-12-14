@@ -20,6 +20,7 @@
 
 #include "engine/LongitudinalSpin.hpp"
 #include "engine/StonerSpin.hpp"
+#include "engine/TransverseSpin.hpp"
 
 #include <cmath>
 #include <complex>
@@ -294,7 +295,73 @@ inline void scr_apply_control_label(
     }
 }
 
-/// Transverse Stage 4 dress + control label. m2 left as static proxy (no dynamic χ_⊥ yet).
+/// Stage 4 transverse χ_⊥(q,ω) then SCR λ (2nd Im supply path).
+/// Bare: evaluate_transverse_bare_dynamic → evaluate_stoner_transverse → SCR.
+[[nodiscard]] inline std::complex<double> evaluate_scr_transverse_dynamic(
+    const TransverseSpinState& state,
+    double q_absolute,
+    double omega_absolute,
+    double I,
+    double lambda) noexcept
+{
+    const auto chi0 =
+        evaluate_transverse_bare_dynamic(state, q_absolute, omega_absolute);
+    const auto chi4 = evaluate_stoner_transverse(chi0, I);
+    return evaluate_scr_transverse_from_stage4(chi4, lambda);
+}
+
+/// Transverse magnetic spectral weight Im χ_⊥^SCR (ω > 0). Clamped at zero.
+[[nodiscard]] inline double scr_transverse_im(
+    const TransverseSpinState& state,
+    double q_absolute,
+    double omega_absolute,
+    double I,
+    double lambda) noexcept
+{
+    const auto chi = evaluate_scr_transverse_dynamic(
+        state, q_absolute, omega_absolute, I, lambda);
+    return (chi.imag() > 0.0) ? chi.imag() : 0.0;
+}
+
+/// ⟨m²⟩_⊥ = (1/π) ∫_0^{q_c} q² dq ∫_0^{ω_c} dω coth(ω/(2T)) Im χ_⊥^SCR.
+/// 2nd Im path; ScrLambda-owned mesh; no 7/40; no evaluate_rpa_response.
+[[nodiscard]] inline double scr_mean_square_moment_integral_transverse(
+    const TransverseSpinState& state,
+    double I,
+    double lambda,
+    double q_c,
+    double omega_c,
+    double T_hartree,
+    ScrIntegralMesh mesh = {}) noexcept
+{
+    if (!(q_c > 0.0) || !(omega_c > 0.0) || mesh.n_q < 2 || mesh.n_omega < 2) {
+        return 0.0;
+    }
+    const double C = scr_m2_prefactor() * scr_im_weight_factor();
+    const double dq = q_c / static_cast<double>(mesh.n_q);
+    const double dw = omega_c / static_cast<double>(mesh.n_omega);
+
+    double sum = 0.0;
+    for (int iq = 0; iq <= mesh.n_q; ++iq) {
+        const double q = dq * static_cast<double>(iq);
+        const double q_w = (iq == 0 || iq == mesh.n_q) ? 0.5 : 1.0;
+        double omega_row = 0.0;
+        for (int iw = 1; iw <= mesh.n_omega; ++iw) {
+            const double omega = dw * static_cast<double>(iw);
+            const double w_w = (iw == mesh.n_omega) ? 0.5 : 1.0;
+            const double im = scr_transverse_im(state, q, omega, I, lambda);
+            const double coth = scr_coth_stable(omega, T_hartree);
+            omega_row += w_w * coth * im;
+        }
+        omega_row *= dw;
+        sum += q_w * (q * q) * omega_row;
+    }
+    sum *= dq;
+    return C * sum;
+}
+
+/// Transverse Stage 4 dress + control label. m2 left as static proxy (pointwise).
+/// Prefer evaluate_scr_transverse_fluctuation_probe for integral ⟨m²⟩_⊥.
 [[nodiscard]] inline ScrEvalResult evaluate_scr_transverse_probe(
     std::complex<double> chi_stage4,
     double lambda,
@@ -308,6 +375,29 @@ inline void scr_apply_control_label(
     out.chi = evaluate_scr_transverse_from_stage4(chi_stage4, lambda);
     out.m2 = scr_mean_square_moment_proxy(out.chi, window.q_c);
     scr_apply_control_label(out, q, omega, zeta, window);
+    return out;
+}
+
+/// Transverse fluctuation probe: SCR-dressed χ_⊥ at a sample + integral ⟨m²⟩_⊥.
+[[nodiscard]] inline ScrEvalResult evaluate_scr_transverse_fluctuation_probe(
+    const TransverseSpinState& state,
+    double I,
+    double lambda,
+    double q_sample,
+    double omega_sample,
+    double zeta,
+    double T_hartree,
+    const ScrControlWindow& window,
+    ScrIntegralMesh mesh = {}) noexcept
+{
+    ScrEvalResult out{};
+    out.lambda = lambda;
+    out.chi = evaluate_scr_transverse_dynamic(
+        state, q_sample, omega_sample, I, lambda);
+    const double omega_c = scr_effective_omega_c(window);
+    out.m2 = scr_mean_square_moment_integral_transverse(
+        state, I, lambda, window.q_c, omega_c, T_hartree, mesh);
+    scr_apply_control_label(out, q_sample, omega_sample, zeta, window);
     return out;
 }
 
@@ -360,7 +450,7 @@ inline void scr_apply_control_label(
     return hi;
 }
 
-/// Solve λ so integral ⟨m²⟩(λ) approaches a target below ⟨m²⟩(0).
+/// Solve λ so longitudinal integral ⟨m²⟩(λ) approaches a target below ⟨m²⟩(0).
 [[nodiscard]] inline double scr_solve_lambda_for_m2_target(
     const LongitudinalSpinPair& pair,
     double I,
@@ -382,6 +472,37 @@ inline void scr_apply_control_label(
         const double mid = 0.5 * (lo + hi);
         const double m2 = scr_mean_square_moment_integral(
             pair, I, mid, q_c, omega_c, T_hartree, mesh);
+        if (m2 > m2_target) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return hi;
+}
+
+/// Solve λ so transverse integral ⟨m²⟩_⊥(λ) approaches a target below ⟨m²⟩_⊥(0).
+[[nodiscard]] inline double scr_solve_lambda_for_m2_target_transverse(
+    const TransverseSpinState& state,
+    double I,
+    double q_c,
+    double omega_c,
+    double T_hartree,
+    double m2_target,
+    double lambda_max = 1.0,
+    ScrIntegralMesh mesh = {}) noexcept
+{
+    const double m2_0 = scr_mean_square_moment_integral_transverse(
+        state, I, 0.0, q_c, omega_c, T_hartree, mesh);
+    if (!(m2_target < m2_0) || !(q_c > 0.0) || !(omega_c > 0.0)) {
+        return 0.0;
+    }
+    double lo = 0.0;
+    double hi = lambda_max;
+    for (int it = 0; it < 48; ++it) {
+        const double mid = 0.5 * (lo + hi);
+        const double m2 = scr_mean_square_moment_integral_transverse(
+            state, I, mid, q_c, omega_c, T_hartree, mesh);
         if (m2 > m2_target) {
             lo = mid;
         } else {

@@ -35,7 +35,7 @@ Hard boundaries remain: no widening of `evaluate_lindhard` / Stage 0–4 header 
 
 **Design owner.** Full kinematics, sign, dressing chain, SCR 2nd path, and Exit gates are recorded in [`00_design_plan.md`](00_design_plan.md) Stage 3 (“Dynamical $\operatorname{Im}\chi_\perp(q,\omega)$ — authorized extension”) with Stage 5 pointer. **Do not copy that design here.**
 
-**Implementation status.** Bare dynamical API and `Stage3TransverseDynamicTest` implemented in-tree (design in `00` Stage 3). **Next:** optional ScrLambda transverse 2nd Im $\langle m^2\rangle$ integral; then sync when requested. Keep Goldstone + Stage 0–5 regression green. Do not edit `02` §1. Completion / Release / Zenodo still on hold (§2–§3).
+**Implementation status.** Bare dynamical API, `Stage3TransverseDynamicTest`, and ScrLambda **2nd Im** $\langle m^2\rangle_\perp$ (`scr_mean_square_moment_integral_transverse`, `Stage5ScrTest`) are in-tree. **Next:** sync when requested; then §2 completion checklist if declaring done. Do not edit `02` §1. Completion / Release / Zenodo still on hold (§2–§3) until explicitly authorized.
 
 **Still out of scope:** Wigner CG as bubble substitute; `chi_spin_retarded`; CLI `λ` on; `spin-polarization` complete / Release / Zenodo (§2–§3).
 

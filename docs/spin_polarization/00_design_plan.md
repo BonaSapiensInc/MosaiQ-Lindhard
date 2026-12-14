@@ -273,7 +273,7 @@ Failure of either Exit stops the design. Transverse physics is Stage 3 (`Transve
 
 ### Stage 3 — Transverse bubble as a new function
 
-**Status.** Bare transverse layer: `simulator/src/engine/TransverseSpin.hpp`. Static Exit: `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) — $\chi_\perp^0(q,\omega=0)=(m/\Delta)L(q)$, $L(0)=1$. Dynamical bare API: `evaluate_transverse_bare_dynamic` with Exit `simulator/tests/test_stage3_transverse_dynamic.cpp` (`Stage3TransverseDynamicTest`). Prerequisites: Stage 0 card, Stage 1 `g_s` table, Stage 2 longitudinal layer (including finite $\zeta$). Do not widen `evaluate_lindhard` or `LongitudinalSpin.hpp` with transverse arguments. Static Goldstone Exit stays locked; ScrLambda **2nd** Im integral path remains optional/deferred.
+**Status.** Bare transverse layer: `simulator/src/engine/TransverseSpin.hpp`. Static Exit: `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) — $\chi_\perp^0(q,\omega=0)=(m/\Delta)L(q)$, $L(0)=1$. Dynamical bare API: `evaluate_transverse_bare_dynamic` with Exit `simulator/tests/test_stage3_transverse_dynamic.cpp` (`Stage3TransverseDynamicTest`). ScrLambda **2nd** Im $\langle m^2\rangle_\perp$ integral is wired in Stage 5. Prerequisites: Stage 0 card, Stage 1 `g_s` table, Stage 2 longitudinal layer (including finite $\zeta$). Do not widen `evaluate_lindhard` or `LongitudinalSpin.hpp` with transverse arguments. Static Goldstone Exit stays locked.
 
 **Do.** A **separate** transverse kernel (`simulator/src/engine/TransverseSpin.hpp`), not a wrapper around `evaluate_lindhard` and not an extension of `LongitudinalSpin.hpp`. Absolute energy / momentum units (or an explicit absolute reference energy), with:
 
@@ -317,7 +317,7 @@ $$
 
 #### Dynamical $\operatorname{Im}\chi_\perp(q,\omega)$ — authorized extension
 
-**Status.** Bare dynamical API shipped: `evaluate_transverse_bare_dynamic` / `transverse_dynamic_form_factor` / `transverse_spin_flip_energy_scale` in `TransverseSpin.hpp`. Exit: `Stage3TransverseDynamicTest` (+ ω=0 checks in `Stage3GoldstoneTest`). Optional ScrLambda transverse $\langle m^2\rangle$ integral (2nd Im path) not yet wired.
+**Status.** Bare dynamical API shipped: `evaluate_transverse_bare_dynamic` / `transverse_dynamic_form_factor` / `transverse_spin_flip_energy_scale` in `TransverseSpin.hpp`. Exit: `Stage3TransverseDynamicTest` (+ ω=0 checks in `Stage3GoldstoneTest`). ScrLambda transverse $\langle m^2\rangle_\perp$ integral (2nd Im path) is wired — see Stage 5.
 
 **Placement.** Bare dynamical evaluation lives in `TransverseSpin.hpp`. Name: `evaluate_transverse_bare_dynamic(state, q_absolute, omega_absolute) → std::complex<double>`. **Do not** change existing static signatures (`evaluate_transverse_bare_static`, test-local wrap, gap probe). **Do not** modify `StonerSpin.hpp`, `ScrLambda.hpp`, `LongitudinalSpin.hpp`, `evaluate_lindhard`, or `02` §1.
 
@@ -365,7 +365,7 @@ $$
 
 Those headers already scale $\operatorname{Im}$ by the same real denominator as $\operatorname{Re}$. Stage 3 must not embed $I$ or $\lambda$ in the bare dynamical kernel. Test-local Goldstone wrap remains $\omega=0$ Exit-only.
 
-**SCR connection (Stage 5 consumer).** Optional **2nd Im supply path** (after bare dynamical lands):
+**SCR connection (Stage 5 consumer).** **2nd Im supply path** (shipped in `ScrLambda.hpp`):
 
 $$
 \langle m^2\rangle_\perp
@@ -376,7 +376,7 @@ C\int_0^{q_c} q^2\,dq\int_0^{\omega_c}d\omega\;
 \quad C=1/\pi,
 $$
 
-using $\operatorname{Im}\chi_\perp^{\mathrm{SCR}}\ge 0$ for $\omega>0$, **without** `(3/(2π))·(7/40)`. Same `ScrControlWindow` ($q_c$, $\omega_c$, small $|\zeta|$), `outside SCR control` on window breach / charge-mesh scale, `scr_lambda_default()=0`. Longitudinal 1st path stays; do not break `Stage5ScrTest` regression. Dual-channel L vs T $\langle m^2\rangle$ under one window is optional.
+via `evaluate_transverse_bare_dynamic` $\to$ `evaluate_stoner_transverse` $\to$ `evaluate_scr_transverse_from_stage4` / `scr_mean_square_moment_integral_transverse`. Uses $\operatorname{Im}\chi_\perp^{\mathrm{SCR}}\ge 0$ for $\omega>0$, **without** `(3/(2π))·(7/40)`. Same `ScrControlWindow` ($q_c$, $\omega_c$, small $|\zeta|`), `outside SCR control` on window breach / charge-mesh scale, `scr_lambda_default()=0`. Longitudinal 1st path stays; `Stage5ScrTest` covers both.
 
 **Dynamical Exit.** Keep all static Goldstone asserts. `Stage3GoldstoneTest` checks ω=0 recovery; `Stage3TransverseDynamicTest` asserts:
 
@@ -427,7 +427,7 @@ Failure here stops the design.
 
 ### Stage 5 — SCR `λ`, off by default, after the rest
 
-**Status.** SCR layer and Exit gates: `simulator/src/engine/ScrLambda.hpp`; `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`). Prerequisites: Stages 0–4. Does not widen `evaluate_lindhard`, `LongitudinalSpin.hpp`, `TransverseSpin.hpp`, or `StonerSpin.hpp`. Default `λ` remains off (`scr_lambda_default() = 0.0`). $\langle m^2\rangle$ uses the $\coth\cdot\operatorname{Im}$ integral (`scr_mean_square_moment_integral`, $C=1/\pi$, **longitudinal 1st Im path**); the static `scr_mean_square_moment_proxy` remains only as a deprecated aid. A **transverse 2nd Im path** is designed under Stage 3 dynamical $\operatorname{Im}\chi_\perp$ (above); wiring it into `ScrLambda` is deferred until that bare dynamical API exists and must not change Stage 4/5 public signatures beyond additive ScrLambda helpers.
+**Status.** SCR layer and Exit gates: `simulator/src/engine/ScrLambda.hpp`; `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`). Prerequisites: Stages 0–4 and Stage 3 dynamical bare $\chi_\perp$. Does not widen `evaluate_lindhard`, `LongitudinalSpin.hpp`, `TransverseSpin.hpp`, or `StonerSpin.hpp`. Default `λ` remains off (`scr_lambda_default() = 0.0`). $\langle m^2\rangle$ uses $\coth\cdot\operatorname{Im}$ integrals with $C=1/\pi$: **1st** longitudinal (`scr_mean_square_moment_integral`) and **2nd** transverse (`scr_mean_square_moment_integral_transverse`). Static `scr_mean_square_moment_proxy` remains only as a deprecated aid.
 
 **Do.** Moriya SCR mode-coupling only after Stages 0–4. Response skeleton (see §1.1):
 
@@ -458,7 +458,7 @@ $$
 - **Channel / unit constant $C$.** Fixed in this note as $C = 1/\pi$ for the longitudinal spin-fluctuation channel in the engine’s natural response units. Do not retune $C$ to close a charge sum rule. Do **not** multiply by `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`.
 - **$\chi_{\mathrm{SCR}}$.** Stage 4 production spin response dressed only by existing `ScrLambda` maps (`evaluate_scr_*_from_stage4`); $\lambda = 0$ leaves Stage 4 unchanged.
 - **1st Im supply path (shipped).** Longitudinal dynamical $\operatorname{Im}$: `evaluate_longitudinal_spin_lindhard` $\to$ DOS-once natural sum $\to$ `evaluate_stoner_longitudinal` $\to$ `evaluate_scr_longitudinal_from_stage4`. Uses existing Stage 2/4 APIs without widening their signatures.
-- **2nd Im supply path (bare ready; ScrLambda integral not yet wired).** Stage 3 `evaluate_transverse_bare_dynamic` exists and dresses via `evaluate_stoner_transverse` / `evaluate_scr_transverse_from_stage4` in tests. Feeding that spectral weight into a ScrLambda-owned $C=1/\pi$ $\langle m^2\rangle_\perp$ integral remains deferred. Longitudinal $\langle m^2\rangle$ stays the shipped SCR integral path.
+- **2nd Im supply path (shipped).** `evaluate_transverse_bare_dynamic` $\to$ `evaluate_stoner_transverse` $\to$ `evaluate_scr_transverse_from_stage4` / `scr_mean_square_moment_integral_transverse` / `evaluate_scr_transverse_fluctuation_probe` / `scr_solve_lambda_for_m2_target_transverse`. Longitudinal 1st path remains.
 - **Mesh.** Trapezoidal (or equivalent) $(q,\omega)$ grid **owned by `ScrLambda`**, capped by $(q_c,\omega_c)$. Never route through `evaluate_rpa_response` or the charge default mesh ($\bar{q}$ to $50$, $\bar{\omega}$ to $30$).
 
 `λ` is fixed so that the mean-square spin matches that integral in the controlled window. $q_c$ and $\omega_c$ are explicit arguments and are recorded in results / diagnostics.
@@ -494,11 +494,11 @@ $$
 
 **Exit.** `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`) asserts:
 
-1. **$\lambda = 0$ restoration.** Matches Stage 4 production response.
-2. **Controlled window.** With documented small-$q$, small magnetization, and explicit $q_c$ and $\omega_c$, $\langle m^2\rangle$ from the $\coth\cdot\operatorname{Im}$ integral moves in the direction required by the SCR equation ($\lambda\uparrow\Rightarrow\langle m^2\rangle\downarrow$); $q_c$ and $\omega_c$ appear in the test output / API.
+1. **$\lambda = 0$ restoration.** Matches Stage 4 production response (static and dynamical transverse).
+2. **Controlled window (1st + 2nd Im).** With documented small-$q$, small magnetization, and explicit $q_c$ and $\omega_c$, both $\langle m^2\rangle$ (longitudinal) and $\langle m^2\rangle_\perp$ (transverse) from the $\coth\cdot\operatorname{Im}$ integrals move as required ($\lambda\uparrow\Rightarrow\langle m^2\rangle\downarrow$); $q_c$ and $\omega_c$ appear in the test output / API.
 3. **No `7/40`.** The SCR Im path does not multiply by `reduced_lindhard_static_normalization`; a charge-`S` normalization path must not be aliased as the SCR integrand.
 4. **Outside label.** A deliberately oversized $(q,\omega)$ mesh, $\bar{q}>q_c$, or $\omega>\omega_c$ run is marked `outside SCR control` and is not asserted as Moriya-controlled.
-5. **Regression.** Stage 0–4 gates remain green; no charge Zeta / `SumRulesTest` pathway sharing.
+5. **Regression.** Stage 0–4 and Stage 3 dynamical gates remain green; 1st Im path stays valid alongside 2nd; no charge Zeta / `SumRulesTest` pathway sharing.
 
 Failure here stops the design.
 
