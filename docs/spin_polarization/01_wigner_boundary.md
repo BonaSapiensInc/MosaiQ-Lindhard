@@ -20,8 +20,9 @@
 | Stage 3 transverse bubble design, Goldstone gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 3) |
 | Stage 4 spin-channel Stoner denominator, sign dictionary, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 4) |
 | Stage 5 SCR `λ` design, $q_c$ / $\omega_c$, $\langle m^2\rangle$ integral upgrade, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 5) |
+| Post–Stage-5 follow-ups (transverse dynamical Im review, completion / Release·Zenodo, unchecked external items) | [`03_followup_roadmap.md`](03_followup_roadmap.md) |
 
-This file states the fence around stages `3–5`; Stage 5 detail lives only in the companion.
+This file states the fence around stages `3–5`; Stage 5 detail lives only in the companion. Follow-up sequencing lives only in `03`.
 
 ---
 
