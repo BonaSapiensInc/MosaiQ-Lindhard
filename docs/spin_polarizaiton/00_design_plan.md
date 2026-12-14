@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table. Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table and the Stage 2 longitudinal spin-layer design (state, dual scalar calls, unpolarized recovery, Exit test). Do not copy those rules into either companion.
 
 ---
 
@@ -207,7 +207,7 @@ Each stage is blocked on the previous one. None of them is the production defaul
 |-------|----------------------------------|----------------|------|
 | Reduced bubble | `evaluate_lindhard`, `real_lindhard_kk`, `imaginary_lindhard` in `simulator/src/engine/Lindhard.{hpp,cpp}` | None | No `g_s` / spin argument. Return is reduced $\tilde{\chi}$ (Stage 0 card). |
 | Unpolarized DOS | `density_of_states_at_fermi` / `susceptibility_in_natural_units` in `simulator/src/engine/RPA.hpp`; restore sites in `StructureFactor.cpp` `evaluate_rpa_response` | Lindhard assembly, once | $D=3n/(2E_F)$ already carries the unpolarized degeneracy. Natural $\chi=D\tilde{\chi}$. Do not multiply by another $2$. |
-| Future per-spin longitudinal (Stage 2) | Layer above the kernel; not implemented | Per-spin DOS $D_\sigma$ | Kernel called once per $\sigma$. DOS is $D_\sigma$. Do not also apply unpolarized $D$ or `spin_degeneracy`. |
+| Per-spin longitudinal (Stage 2) | `LongitudinalSpin.hpp` above the kernel; `Stage2LongitudinalTest` | Per-spin DOS $D_\sigma$ | Kernel called once per $\sigma$. DOS is $D_\sigma$. Do not also apply unpolarized $D$ or `spin_degeneracy`. |
 | Keldysh `Π₄` | `BlochAeDualResAePi4Options::spin_degeneracy` (not a symbol in this repository) | Charge / pair assembly only | Default `2` is applied outside `lindhard_static_divided_difference`. Spin blocks do not inherit it. |
 
 **Do not.** Add `g_s` to `evaluate_lindhard`. Apply $D$ both inside and outside the kernel. Let a new spin block default to `×2` or inherit `spin_degeneracy = 2`.
@@ -216,11 +216,39 @@ Each stage is blocked on the previous one. None of them is the production defaul
 
 ### Stage 2 — Longitudinal calls only, above the kernel
 
-**Do.** A type above the kernel holding `(n_σ, k_{Fσ}, E_{Fσ}, τ_σ, γ_σ)` with `k_{Fσ} = (6π² n_σ)^{1/3}`. Same-spin longitudinal response is two calls to the existing scalar, each reduced by its own Fermi surface. Unpolarized `n↑ = n↓ = n/2` must recover the stage-0 convention.
+**Status.** Design written here. Layer header `simulator/src/engine/LongitudinalSpin.hpp`; Exit gate `simulator/tests/test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`). Stage 0 ([`02_stage0_spec_card.md`](02_stage0_spec_card.md) §1) and Stage 1 (`g_s` table above, `Stage1GsTest`) stay as locked prerequisites. Do not widen `evaluate_lindhard` with a spin or polarization argument.
 
-**Do not.** Call `evaluate_zeta_rpa_matrix`. Do not use `coulomb_potentials_rational`. Do not multiply by `(3/(2π))·(7/40)`. Do not reuse `fermi_wavevector_from_rs` as `k_{Fσ}`.
+**Do.** A type above the kernel for $\sigma \in \{\uparrow, \downarrow\}$ with
 
-**Exit.** Numerical match to stage 0 in the unpolarized limit, and `n↑ + n↓ = n`. Failure here stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
+$$
+n_\uparrow + n_\downarrow = n,
+\qquad
+k_{F\sigma} = (6\pi^2 n_\sigma)^{1/3},
+\qquad
+E_{F\sigma} = k_{F\sigma}^2 / (2m),
+\qquad
+\tau_\sigma = k_B T / E_{F\sigma},
+\qquad
+\gamma_\sigma = \mu_\sigma / E_{F\sigma}.
+$$
+
+Absolute momentum maps as $\bar{q}_\sigma = |q|/k_{F\sigma}$ (and $\bar{\omega}_\sigma$ with $E_{F\sigma}$). Same-spin longitudinal response is two calls to the existing scalar:
+
+$$
+\tilde{\chi}_\sigma = \texttt{evaluate\_lindhard}(\bar{q}_\sigma, \bar{\omega}_\sigma, \tau_\sigma, \gamma_\sigma).
+$$
+
+Natural units restore with the per-spin DOS once: $D_\sigma = 3 n_\sigma / (2 E_{F\sigma})$ (same form as Stage 1’s unpolarized $D$, with $(n_\sigma, E_{F\sigma})$). Do not also apply unpolarized $D$ or Keldysh `spin_degeneracy`. Reuse existing helpers where they already match a single surface (`fermi_energy_from_kf`, `density_of_states_at_fermi` / chemical-potential solve with $(n_\sigma, k_{F\sigma})$); do not put that state type inside `PlasmaSpecies` / `{ee, ii, ei}`.
+
+**Unpolarized recovery** ($n_\uparrow = n_\downarrow = n/2$). Required numerical gates:
+
+1. **Identity.** $k_{F\sigma}(n/2) = (3\pi^2 n)^{1/3}$. That is the unpolarized Fermi surface from total $n$ with $n_\sigma = n/2$. `fermi_wavevector_from_rs` remains the charge-path helper only and is not the definition of $k_{F\sigma}$ (its locked `nine_pi_over_four_cbrt` is not retuned here and need not match $(3\pi^2 n)^{1/3}$).
+2. **Reduced.** Each spin call at Stage 0 card state ($\tau_\sigma \to 0$, $\gamma_\sigma = 1$, $\omega = 0$, then $\bar{q}_\sigma \to 0$) returns static $\operatorname{Re}\tilde{\chi}_\sigma \to -1$.
+3. **Natural charge sum.** $D_\uparrow \tilde{\chi}_\uparrow + D_\downarrow \tilde{\chi}_\downarrow \to -D$ with $D = 3n/(2E_F)$. A doubled-$D$ or `×2` on top of $D_\sigma$ must fail (same ownership rule as Stage 1).
+
+**Do not.** Call `evaluate_zeta_rpa_matrix`. Do not use `coulomb_potentials_rational`. Do not multiply by `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`. Do not reuse `fermi_wavevector_from_rs` as $k_{F\sigma}$. Do not mix Stage 3 transverse objects (`Δ`, $f_\uparrow - f_\downarrow$, Goldstone gap) into this layer’s type or signature.
+
+**Exit.** `simulator/tests/test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`) asserts $n_\uparrow + n_\downarrow = n$, the $k_{F\sigma}(n/2)$ identity, reduced static $-1$ per spin call, natural charge sum $-D$ in the unpolarized limit, and that doubled $D_\sigma$ or an extra $\times 2$ is not that path. Failure here stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
 
 ### Stage 3 — Transverse bubble as a new function
 

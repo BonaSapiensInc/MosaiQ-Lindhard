@@ -16,6 +16,7 @@
 | Unchecked equalities and license / ODR items that block any later Wigner sentence in this directory | This file, §3 |
 | Stage 0 locked card, manuscript factor of four, and the checks that must fail | [`02_stage0_spec_card.md`](02_stage0_spec_card.md) |
 | Stage 1 `g_s` ownership table and `Stage1GsTest` | [`00_design_plan.md`](00_design_plan.md) (Stage 1) |
+| Stage 2 longitudinal spin-layer design, unpolarized recovery gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 2) |
 
 Stages `3–5` stay defined only in the companion. This file states the fence around them.
 
@@ -79,7 +80,7 @@ E_{F\sigma},\qquad
 \gamma_\sigma,
 $$
 
-with `n↑ + n↓ = n`. The unpolarized point `n↑ = n↓ = n/2` must recover the stage-0 convention. `fermi_wavevector_from_rs` is the unpolarized surface `k_F = (9π/4)^{1/3}/r_s`. It is not `k_{Fσ}`.
+with `n↑ + n↓ = n`. The unpolarized point `n↑ = n↓ = n/2` must recover the stage-0 convention. `fermi_wavevector_from_rs` is the unpolarized surface `k_F = (9π/4)^{1/3}/r_s`. It is not `k_{Fσ}`. The dual-call / $D_\sigma$ rule, the three unpolarized recovery gates (identity, reduced $-1$, natural $-D$), the ban on Zeta / Coulomb / `(3/(2π))·(7/40)`, the fence against Stage 3 transverse (`Δ`, $f↑ − f↓$), and the Exit name `test_stage2_longitudinal.cpp` are written only in [`00_design_plan.md`](00_design_plan.md) Stage 2; this file does not restate them.
 
 ### 2.2 What stays out of that layer
 

@@ -126,6 +126,14 @@ target_compile_options(test_stage1_gs PRIVATE -UNDEBUG)
 
 add_test(NAME Stage1GsTest COMMAND test_stage1_gs)
 
+add_executable(test_stage2_longitudinal test_stage2_longitudinal.cpp)
+
+target_link_libraries(test_stage2_longitudinal PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage2_longitudinal PRIVATE -UNDEBUG)
+
+add_test(NAME Stage2LongitudinalTest COMMAND test_stage2_longitudinal)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)
