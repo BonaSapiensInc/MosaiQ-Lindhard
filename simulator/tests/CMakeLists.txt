@@ -166,6 +166,14 @@ target_compile_options(test_stage4_stoner PRIVATE -UNDEBUG)
 
 add_test(NAME Stage4StonerTest COMMAND test_stage4_stoner)
 
+add_executable(test_stage5_scr test_stage5_scr.cpp)
+
+target_link_libraries(test_stage5_scr PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage5_scr PRIVATE -UNDEBUG)
+
+add_test(NAME Stage5ScrTest COMMAND test_stage5_scr)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)

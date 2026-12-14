@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including Stages 1–3 designs and the Stage 4 spin-channel Stoner denominator (sign dictionary, $I=0$ restoration, Exit test). Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including Stages 1–4 designs and the Stage 5 SCR `λ` design (control window, $q_c$, Exit test). Do not copy those rules into either companion.
 
 ---
 
@@ -354,11 +354,58 @@ Failure here stops the design.
 
 ### Stage 5 — SCR `λ`, off by default, after the rest
 
-**Do.** Mode-coupling `λ` only after stages 0–4. Integrate Im **without** the `7/40` factor. Domain `q̄ ≤ O(1)`, small magnetization, cutoff `q_c` is an explicit argument. Keep the integrator out of `evaluate_rpa_response`.
+**Status.** SCR layer and Exit: `simulator/src/engine/ScrLambda.hpp`; `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`). Prerequisites: Stages 0–4. Does not widen `evaluate_lindhard`, `LongitudinalSpin.hpp`, `TransverseSpin.hpp`, or `StonerSpin.hpp`. Default `λ` remains off (`scr_lambda_default() = 0`).
 
-**Do not.** Make `λ` the CLI default. Do not write jellium SCR into `chi_spin_retarded`. Do not move crystal `(k, q)` into this repository. Do not integrate the default mesh out to `q̄ = 50` or `ω̄ = 30` and call the result Moriya.
+**Do.** Moriya SCR mode-coupling only after Stages 0–4. Skeleton (see §1.1):
 
-**Exit.** `λ = 0` matches stage 4. A documented small-`q` window changes `⟨m²⟩` in the direction the mode-coupling equation requires, with the cutoff visible in the output. Any run outside that window is labeled outside SCR control.
+$$
+\chi^{-1}(q,\omega)
+=
+\chi_0^{-1}(q,\omega)
+-
+I
++
+\lambda,
+\qquad
+\langle m^2 \rangle
+\sim
+\int
+\coth\!\left(\frac{\omega}{2T}\right)
+\operatorname{Im}\chi(q,\omega).
+$$
+
+`λ` is fixed so that the mean-square spin matches that integral in the controlled window. A separate module (`ScrLambda.hpp`) consumes Stage 4 spin-channel Im (not charge `evaluate_rpa_response`) and exposes an explicit cutoff $q_c$.
+
+**$\lambda = 0$ restoration.** With `λ` off / zero, the spin response equals the Stage 4 production Stoner output (same numbers as without the SCR layer).
+
+**Control domain and $q_c$.**
+
+- Momentum: $\bar{q} \le O(1)$ with an explicit upper bound (document the numeric $\bar{q}_{\max}$ in the API; default mesh $\bar{q}$ out to $50$ is not this bound).
+- Frequency: a stated low-$\bar{\omega}$ window (not the static charge integral out to $\bar{\omega}=30$ or dynamic export $\bar{\omega}\le 6.5$ as an SCR claim).
+- Magnetization: **small** ($|\zeta|$ or $|m|/n$ below a documented ceiling).
+- Cutoff $q_c$: **required argument**; recorded in output / diagnostics. Omitting $q_c$ forbids labeling the run as SCR.
+- Outside the window ($\bar{q} > q_c$, oversized mesh, or large magnetization): label **`outside SCR control`**. Do not present that integral as a Moriya SCR result.
+
+**Im integrand.** Integrate $\operatorname{Im}\chi$ **without** `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization` (charge static-`S` calibration in `StructureFactor.cpp` only).
+
+**Do not.**
+
+- Make `λ` the CLI / production default path (default remains charge Zeta-RPA / Stage 4 with `λ` off).
+- Place the SCR integrator inside `evaluate_rpa_response`.
+- Write jellium SCR into Keldysh `chi_spin_retarded`.
+- Move crystal `(k, q)` into this repository.
+- Tie `λ` on/off to `W_ζ`, ion `{ii, ei}` ladders, `--pathway zeta-rpa`, or `is_strong_coupling`.
+- Integrate the default mesh out to $\bar{q}=50$ or $\bar{\omega}=30$ and call the result Moriya / SCR-controlled.
+
+**Exit.** `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`) asserts:
+
+1. **$\lambda = 0$ restoration.** Matches Stage 4 production response.
+2. **Controlled window.** With documented small-$q$, small magnetization, and explicit $q_c$, $\langle m^2 \rangle$ (or the mode-coupling residual) moves in the direction required by the SCR equation; $q_c$ appears in the test output / API.
+3. **No `7/40`.** The SCR Im path does not multiply by `reduced_lindhard_static_normalization`; a charge-`S` normalization path must not be aliased as the SCR integrand.
+4. **Outside label.** A deliberately oversized mesh or $\bar{q} > q_c$ run is marked `outside SCR control` and is not asserted as Moriya-controlled.
+5. **Regression.** Stage 0–4 gates remain green; no charge Zeta / `SumRulesTest` pathway sharing.
+
+Failure here stops the design.
 
 ---
 
