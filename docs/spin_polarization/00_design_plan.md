@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table and the Stage 2 longitudinal spin-layer design (state, dual scalar calls, unpolarized recovery, finite-polarization $\zeta$ extension, Exit tests). Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table, the Stage 2 longitudinal spin-layer design, and the Stage 3 transverse-bubble / Goldstone design (separate kernel, bans, Exit test). Do not copy those rules into either companion.
 
 ---
 
@@ -269,15 +269,50 @@ Natural units restore with the per-spin DOS once: $D_\sigma = 3 n_\sigma / (2 E_
 - **Polarized (present, Path A).** `simulator/tests/test_stage2_polarized.cpp` (`Stage2PolarizedTest`) asserts $n_\uparrow + n_\downarrow = n$, $k_{F\sigma} = (6\pi^2 n_\sigma)^{1/3}$ for $\zeta \neq 0$, reduced static $-1$ per spin at $\gamma_\sigma = 1$, natural sum $-(D_\uparrow+D_\downarrow)$, failure of doubled $D_\sigma$ / $\times 2$, and that $\zeta = 0$ matches the unpolarized Path A surfaces.
 - **Path B (present).** `simulator/tests/test_stage2_path_b.cpp` (`Stage2PathBTest`) asserts `density_prefactor_spin` $= \tfrac12$ unpolarized prefactor at equal $(\tau,k_F)$, round-trip $\eta=\gamma/\tau$, that unpolarized `find_chemical_potential` on $(n_\sigma,k_{F\sigma})$ disagrees, low-$\tau$ $\gamma_\sigma\to 1$ for consistent $(n_\sigma,k_{F\sigma})$, Path B polarized factory ($\zeta\neq 0$ and $\zeta=0$), and rejection of $k_BT=0$.
 
-Failure of either Exit stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
+Failure of either Exit stops the design. Transverse physics is Stage 3 (`TransverseSpin.hpp`); this longitudinal stage alone is not a polarized magnet.
 
 ### Stage 3 — Transverse bubble as a new function
 
-**Do.** A separate kernel in absolute energy units: exchange splitting `Δ`, occupations `f↑ − f↓`, two Fermi momenta. Test, at finite magnetization, that the transverse static gap vanishes as `q → 0` (Goldstone), independent of the charge sum-rule tests.
+**Status.** Bare transverse layer and Exit: `simulator/src/engine/TransverseSpin.hpp`; `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`). Prerequisites: Stage 0 card, Stage 1 `g_s` table, Stage 2 longitudinal layer (including finite $\zeta$). Do not widen `evaluate_lindhard` or `LongitudinalSpin.hpp` with transverse arguments.
 
-**Do not.** Shift `ξ±` by `Δ` and call it transverse. Do not route the transverse block through the `{ee, ii, ei}` matrix.
+**Do.** A **separate** transverse kernel (`simulator/src/engine/TransverseSpin.hpp`), not a wrapper around `evaluate_lindhard` and not an extension of `LongitudinalSpin.hpp`. Absolute energy / momentum units (or an explicit absolute reference energy), with:
 
-**Exit.** Goldstone gap consistent with zero inside a stated `q` window, and a nonzero gap when the test deliberately breaks the transverse interaction. Longitudinal stage 2 remains unchanged.
+$$
+\Delta
+\quad\text{(exchange splitting)},
+\qquad
+f_\uparrow - f_\downarrow
+\quad\text{(occupation difference)},
+\qquad
+k_{F\uparrow},\; k_{F\downarrow}
+\quad\text{from Stage 2 densities},
+$$
+
+and common temperature $T$. The bare transverse bubble $\chi_\perp^0(q,\omega)$ (or $\chi^{+-}$) integrates the spin-flip particle–hole continuum with those occupations and two Fermi surfaces. Finite magnetization for Exit gates uses Stage 2 $\zeta \neq 0$ (and a consistent $\Delta$ tied to that magnetization).
+
+**Stage 4 boundary (denominator).** Stage 3 owns the **bare** transverse bubble. Goldstone Exit may use a **test-local** interaction wrap whose $I$ (or equivalent) is consistent with $\Delta$ and $m \propto n_\uparrow - n_\downarrow$. That wrap is **not** the production Stoner API. Stage 4 owns the production spin-channel denominator whose $I = 0$ limit returns Stage 2 (longitudinal) and Stage 3 (transverse bubble). Stage 5 `λ` stays out of Stage 3.
+
+**Do not.**
+
+- Shift one-surface `ξ±` by `Δ` and call the result transverse (`branch_xi` stays longitudinal-only).
+- Route the transverse block through `{ee, ii, ei}`, `evaluate_zeta_rpa_matrix`, `coulomb_potentials_rational`, or `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`.
+- Use `fermi_wavevector_from_rs` as $k_{F\sigma}$.
+- Add `Δ`, $f_\uparrow-f_\downarrow$, or a transverse index to `evaluate_lindhard` or to `LongitudinalSpin.hpp` types / signatures.
+- Absorb Stage 4’s production Stoner factor or Stage 5’s mode-coupling `λ` into this kernel.
+
+**Goldstone gates** (independent of charge sum-rule / Zeta / static-`S` tests). Define a static transverse gap probe on a small-$q$ window, e.g.
+
+$$
+G(q) = \bigl[\operatorname{Re}\chi_\perp(q,\omega=0)\bigr]^{-1}
+$$
+
+(or an equivalent inverse transverse response after the test-local consistent wrap).
+
+1. **Intact.** At $\zeta \neq 0$ with magnetization-consistent interaction: $|G(q)| < \varepsilon$ as $q \to 0$ inside a stated $q$ window (gapless Goldstone).
+2. **Broken.** Same bubble with deliberately broken consistency (wrong $I$, mismatched $\Delta$, or interaction off): $|G(q)| > \varepsilon_{\mathrm{break}} > 0$ in that window.
+3. **Isolation.** No shared asserts or pathways with `SumRulesTest`, Zeta-RPA, or charge `S`. Stage 2 longitudinal Exits remain regression-only.
+
+**Exit.** `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) asserts bare $\chi_\perp^0\to m/\Delta$ as $q\to 0$, intact Goldstone $|G(q)|<\varepsilon$ with test-local $I=\Delta/m$, broken finite $|G|$ when $I$ is detuned, $I=0$ returning the bare bubble, and Stage 2 density inputs unchanged. Failure here stops the design. Longitudinal Stage 2 remains unchanged. The present bare kernel uses the Stoner identity $\chi_\perp^0(q)=(m/\Delta)L(q)$ with $L(0)=1$; a fuller spin-flip continuum quadrature may replace $L(q)$ later without moving into Stage 4.
 
 ### Stage 4 — Stoner denominator on the spin channel only
 

@@ -17,8 +17,9 @@
 | Stage 0 locked card, manuscript factor of four, and the checks that must fail | [`02_stage0_spec_card.md`](02_stage0_spec_card.md) |
 | Stage 1 `g_s` ownership table and `Stage1GsTest` | [`00_design_plan.md`](00_design_plan.md) (Stage 1) |
 | Stage 2 longitudinal spin-layer design, unpolarized recovery gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 2) |
+| Stage 3 transverse bubble design, Goldstone gates, and Exit test name | [`00_design_plan.md`](00_design_plan.md) (Stage 3) |
 
-Stages `3–5` stay defined only in the companion. This file states the fence around them.
+Stages `4–5` stay defined only in the companion. This file states the fence around stages `3–5`.
 
 ---
 
@@ -100,7 +101,7 @@ Defined as exit rules in the companion. Repeated here only as a boundary:
 
 | Stage | Starts only after | Does not |
 |-------|-------------------|----------|
-| `3` Transverse bubble | `0–2` match | Reuse `ξ±` shifted by `Δ`. Needs `Δ` and `f↑ − f↓` in absolute energy. Goldstone (`q → 0` transverse gap `0` at finite magnetization) is a separate test. Crystal CG is not a substitute |
+| `3` Transverse bubble | `0–2` match | Reuse `ξ±` shifted by `Δ`. Needs `Δ` and `f↑ − f↓` in absolute energy; separate header `TransverseSpin.hpp` (`Stage3GoldstoneTest`). Goldstone / broken-gap Exit and Stage 4 denominator boundary are only in [`00_design_plan.md`](00_design_plan.md) Stage 3. Crystal CG is not a substitute |
 | `4` Stoner | `2` and `3` | Feed the engine’s `χ < 0` into a positive-`χ` formula `χ/(1 − Iχ)` unchanged (that suppresses). `I = 0` returns stages `2–3`. `W_ζ` is not `I`. `ii` does not carry `I` |
 | `5` SCR `λ` | `0–4` | Use the `7/40` factor. Integrate the default mesh out to `q̄ = 50` or `ω̄ = 30`. Cutoff `q_c` is an argument. Domain `q̄ ≤ O(1)`, small magnetization. Not the CLI default. Not `chi_spin_retarded` |
 
