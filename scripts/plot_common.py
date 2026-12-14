@@ -87,9 +87,14 @@ def misc_output_path(name: str) -> Path:
     return OUTPUT_MISC_DIR / f"{Path(name).stem}.{DEFAULT_FIG_FORMAT}"
 
 
-def spin_polarization_output_path(name: str) -> Path:
-    """Resolve a spin-polarization diagnostic figure under output/spin-polarization/."""
-    return OUTPUT_SPIN_POLARIZATION_DIR / f"{Path(name).stem}.{DEFAULT_FIG_FORMAT}"
+def spin_polarization_output_path(name: str, fmt: str | None = None) -> Path:
+    """Resolve a spin-polarization figure under output/spin-polarization/.
+
+    ``fmt`` defaults to PDF (manuscript/diagnostic default). Pass ``\"png\"`` for
+    teaser composites that stay out of the APS PDF set.
+    """
+    extension = (fmt or DEFAULT_FIG_FORMAT).lstrip(".")
+    return OUTPUT_SPIN_POLARIZATION_DIR / f"{Path(name).stem}.{extension}"
 
 
 def publish_manuscript_figure(source: Path) -> Path:
