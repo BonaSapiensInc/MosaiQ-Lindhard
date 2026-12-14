@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table and the Stage 2 longitudinal spin-layer design (state, dual scalar calls, unpolarized recovery, Exit test). Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table and the Stage 2 longitudinal spin-layer design (state, dual scalar calls, unpolarized recovery, finite-polarization $\zeta$ extension, Exit tests). Do not copy those rules into either companion.
 
 ---
 
@@ -216,7 +216,7 @@ Each stage is blocked on the previous one. None of them is the production defaul
 
 ### Stage 2 — Longitudinal calls only, above the kernel
 
-**Status.** Design written here. Layer header `simulator/src/engine/LongitudinalSpin.hpp`; Exit gate `simulator/tests/test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`). Stage 0 ([`02_stage0_spec_card.md`](02_stage0_spec_card.md) §1) and Stage 1 (`g_s` table above, `Stage1GsTest`) stay as locked prerequisites. Do not widen `evaluate_lindhard` with a spin or polarization argument.
+**Status.** Unpolarized layer and Exit: `LongitudinalSpin.hpp`; `test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`). Path A: `make_polarized_longitudinal_pair*`; `test_stage2_polarized.cpp` (`Stage2PolarizedTest`). Path B: `density_prefactor_spin` / `find_chemical_potential_spin` in `ChemicalPotential.hpp`; `resolve_gamma_spin*` / `make_polarized_longitudinal_pair_path_b_from_zeta*` in `LongitudinalSpin.hpp`; `test_stage2_path_b.cpp` (`Stage2PathBTest`). Stage 0 ([`02_stage0_spec_card.md`](02_stage0_spec_card.md) §1) and Stage 1 (`g_s` table above, `Stage1GsTest`) stay as locked prerequisites. Do not widen `evaluate_lindhard` with a spin or polarization argument.
 
 **Do.** A type above the kernel for $\sigma \in \{\uparrow, \downarrow\}$ with
 
@@ -232,23 +232,44 @@ E_{F\sigma} = k_{F\sigma}^2 / (2m),
 \gamma_\sigma = \mu_\sigma / E_{F\sigma}.
 $$
 
-Absolute momentum maps as $\bar{q}_\sigma = |q|/k_{F\sigma}$ (and $\bar{\omega}_\sigma$ with $E_{F\sigma}$). Same-spin longitudinal response is two calls to the existing scalar:
+**Inputs.** Total density $n$ with polarization
+
+$$
+\zeta = (n_\uparrow - n_\downarrow)/n, \qquad |\zeta| < 1,
+$$
+
+so $n_\uparrow = (1+\zeta)n/2$, $n_\downarrow = (1-\zeta)n/2$; or supply $(n_\uparrow, n_\downarrow)$ directly and assert $n_\uparrow + n_\downarrow = n$. Shared absolute temperature $T$ maps to $\tau_\sigma = k_B T / E_{F\sigma}$: when $E_{F\uparrow} \neq E_{F\downarrow}$, necessarily $\tau_\uparrow \neq \tau_\downarrow$. Absolute momentum maps as $\bar{q}_\sigma = |q|/k_{F\sigma}$ (and $\bar{\omega}_\sigma$ with $E_{F\sigma}$). Same-spin longitudinal response is two calls to the existing scalar:
 
 $$
 \tilde{\chi}_\sigma = \texttt{evaluate\_lindhard}(\bar{q}_\sigma, \bar{\omega}_\sigma, \tau_\sigma, \gamma_\sigma).
 $$
 
-Natural units restore with the per-spin DOS once: $D_\sigma = 3 n_\sigma / (2 E_{F\sigma})$ (same form as Stage 1’s unpolarized $D$, with $(n_\sigma, E_{F\sigma})$). Do not also apply unpolarized $D$ or Keldysh `spin_degeneracy`. Reuse existing helpers where they already match a single surface (`fermi_energy_from_kf`, `density_of_states_at_fermi` / chemical-potential solve with $(n_\sigma, k_{F\sigma})$); do not put that state type inside `PlasmaSpecies` / `{ee, ii, ei}`.
+Natural units restore with the per-spin DOS once: $D_\sigma = 3 n_\sigma / (2 E_{F\sigma})$ (same form as Stage 1’s unpolarized $D$, with $(n_\sigma, E_{F\sigma})$). Do not also apply unpolarized $D$ or Keldysh `spin_degeneracy`. Reuse single-surface helpers (`fermi_energy_from_kf` / `density_of_states_at_fermi`) where they already match; do not put that state type inside `PlasmaSpecies` / `{ee, ii, ei}`.
 
-**Unpolarized recovery** ($n_\uparrow = n_\downarrow = n/2$). Required numerical gates:
+**$\gamma_\sigma$ paths (keep separate).**
+
+| Path | Role | Boundary |
+|------|------|----------|
+| **A. Caller-supplied** | Factory stores the given $\gamma_\sigma$ (and $\tau_\sigma$). | Card / cold gates use $\gamma_\sigma = 1$ per surface. Does not call `find_chemical_potential`. `make_longitudinal_spin_species`, `make_polarized_longitudinal_pair`, and `make_polarized_longitudinal_pair_from_zeta*` are Path A. |
+| **B. Single-spin solve** | `find_chemical_potential_spin` / `density_prefactor_spin` $= \tau^{3/2} k_F^3/(4\pi^2)$; layer helpers `resolve_gamma_spin*` and `make_polarized_longitudinal_pair_path_b_from_zeta*`. | Existing `find_chemical_potential` / `density_prefactor` $= \tau^{3/2} k_F^3/(2\pi^2)$ stay on the **unpolarized** $(n, k_F)$ contract used by `StructureFactor`. Do **not** pass $(n_\sigma, k_{F\sigma})$ into that unpolarized API unchanged. Path B requires $\tau_\sigma > 0$. Unpolarized FD regressions stay in `test_fermi_dirac`. |
+
+**Unpolarized recovery** ($\zeta = 0$, i.e. $n_\uparrow = n_\downarrow = n/2$). Required numerical gates; `Stage2LongitudinalTest` must keep passing after any polarized extension:
 
 1. **Identity.** $k_{F\sigma}(n/2) = (3\pi^2 n)^{1/3}$. That is the unpolarized Fermi surface from total $n$ with $n_\sigma = n/2$. `fermi_wavevector_from_rs` remains the charge-path helper only and is not the definition of $k_{F\sigma}$ (its locked `nine_pi_over_four_cbrt` is not retuned here and need not match $(3\pi^2 n)^{1/3}$).
 2. **Reduced.** Each spin call at Stage 0 card state ($\tau_\sigma \to 0$, $\gamma_\sigma = 1$, $\omega = 0$, then $\bar{q}_\sigma \to 0$) returns static $\operatorname{Re}\tilde{\chi}_\sigma \to -1$.
-3. **Natural charge sum.** $D_\uparrow \tilde{\chi}_\uparrow + D_\downarrow \tilde{\chi}_\downarrow \to -D$ with $D = 3n/(2E_F)$. A doubled-$D$ or `×2` on top of $D_\sigma$ must fail (same ownership rule as Stage 1).
+3. **Natural charge sum.** $D_\uparrow \tilde{\chi}_\uparrow + D_\downarrow \tilde{\chi}_\downarrow \to -D$ with $D = 3n/(2E_F)$. A doubled-$D$ or an extra $\times 2$ on top of $D_\sigma$ must fail (same ownership rule as Stage 1).
+
+**Finite polarization** ($|\zeta| > 0$, $n_\uparrow \neq n_\downarrow$). Same dual-call and $D_\sigma$-once rules. Natural charge sum expectation is $-(D_\uparrow + D_\downarrow)$, not the single-$E_F$ unpolarized $-D$. At Path A with $\gamma_\sigma = 1$ and $\tau_\sigma \to 0$, each reduced static $\operatorname{Re}\tilde{\chi}_\sigma \to -1$ independently. $\zeta \to 0$ must recover the unpolarized gates above.
 
 **Do not.** Call `evaluate_zeta_rpa_matrix`. Do not use `coulomb_potentials_rational`. Do not multiply by `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`. Do not reuse `fermi_wavevector_from_rs` as $k_{F\sigma}$. Do not mix Stage 3 transverse objects (`Δ`, $f_\uparrow - f_\downarrow$, Goldstone gap) into this layer’s type or signature.
 
-**Exit.** `simulator/tests/test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`) asserts $n_\uparrow + n_\downarrow = n$, the $k_{F\sigma}(n/2)$ identity, reduced static $-1$ per spin call, natural charge sum $-D$ in the unpolarized limit, and that doubled $D_\sigma$ or an extra $\times 2$ is not that path. Failure here stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
+**Exit.**
+
+- **Unpolarized (present).** `simulator/tests/test_stage2_longitudinal.cpp` (`Stage2LongitudinalTest`) asserts $n_\uparrow + n_\downarrow = n$, the $k_{F\sigma}(n/2)$ identity, reduced static $-1$ per spin call, natural charge sum $-D$, and that doubled $D_\sigma$ or an extra $\times 2$ is not that path.
+- **Polarized (present, Path A).** `simulator/tests/test_stage2_polarized.cpp` (`Stage2PolarizedTest`) asserts $n_\uparrow + n_\downarrow = n$, $k_{F\sigma} = (6\pi^2 n_\sigma)^{1/3}$ for $\zeta \neq 0$, reduced static $-1$ per spin at $\gamma_\sigma = 1$, natural sum $-(D_\uparrow+D_\downarrow)$, failure of doubled $D_\sigma$ / $\times 2$, and that $\zeta = 0$ matches the unpolarized Path A surfaces.
+- **Path B (present).** `simulator/tests/test_stage2_path_b.cpp` (`Stage2PathBTest`) asserts `density_prefactor_spin` $= \tfrac12$ unpolarized prefactor at equal $(\tau,k_F)$, round-trip $\eta=\gamma/\tau$, that unpolarized `find_chemical_potential` on $(n_\sigma,k_{F\sigma})$ disagrees, low-$\tau$ $\gamma_\sigma\to 1$ for consistent $(n_\sigma,k_{F\sigma})$, Path B polarized factory ($\zeta\neq 0$ and $\zeta=0$), and rejection of $k_BT=0$.
+
+Failure of either Exit stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
 
 ### Stage 3 — Transverse bubble as a new function
 

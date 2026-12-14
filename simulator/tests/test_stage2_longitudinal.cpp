@@ -4,7 +4,7 @@
  *
  * Stage 2: longitudinal spin layer above the kernel; unpolarized n↑=n↓=n/2
  * recovers Stage 0 reduced −1 and natural −D. Exit gates from
- * docs/spin_polarizaiton/00_design_plan.md Stage 2.
+ * docs/spin_polarization/00_design_plan.md Stage 2.
  * ========================================================================== */
 
 #include "engine/LongitudinalSpin.hpp"

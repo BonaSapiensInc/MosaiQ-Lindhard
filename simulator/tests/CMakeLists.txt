@@ -134,6 +134,22 @@ target_compile_options(test_stage2_longitudinal PRIVATE -UNDEBUG)
 
 add_test(NAME Stage2LongitudinalTest COMMAND test_stage2_longitudinal)
 
+add_executable(test_stage2_polarized test_stage2_polarized.cpp)
+
+target_link_libraries(test_stage2_polarized PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage2_polarized PRIVATE -UNDEBUG)
+
+add_test(NAME Stage2PolarizedTest COMMAND test_stage2_polarized)
+
+add_executable(test_stage2_path_b test_stage2_path_b.cpp)
+
+target_link_libraries(test_stage2_path_b PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage2_path_b PRIVATE -UNDEBUG)
+
+add_test(NAME Stage2PathBTest COMMAND test_stage2_path_b)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)

@@ -4,7 +4,7 @@
  *
  * Stage 1: g_s counted once. Fails if the unpolarized path double-applies D
  * or treats evaluate_lindhard as already DOS-scaled.
- * Ownership table: docs/spin_polarizaiton/00_design_plan.md Stage 1.
+ * Ownership table: docs/spin_polarization/00_design_plan.md Stage 1.
  * ========================================================================== */
 
 #include "engine/Lindhard.hpp"
