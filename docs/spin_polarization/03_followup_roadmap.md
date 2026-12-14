@@ -29,21 +29,15 @@ Hard boundaries remain: no widening of `evaluate_lindhard` / Stage 0–4 header 
 
 ---
 
-## 1. Optional technical follow-up — transverse dynamical $\operatorname{Im}\chi_\perp(q,\omega)$
+## 1. Transverse dynamical $\operatorname{Im}\chi_\perp(q,\omega)$ — design landed; implement next
 
-**Why it appears.** Stage 5’s first Im supply path is **longitudinal** dynamical Im → DOS sum → Stoner longitudinal → SCR `λ`. `TransverseSpin.hpp` remains **static** ($\omega=0$ form factor). Full Moriya mode-coupling for weak itinerant magnetism usually weights **transverse** soft modes; longitudinal-only $\langle m^2\rangle$ is an interim spectral source, not spin-rotational completeness (`00` Stage 5).
+**Why it appears.** Stage 5’s shipped Im path is **longitudinal**. `TransverseSpin.hpp` remains **static** (`evaluate_transverse_bare_static`). Soft transverse modes are the usual Moriya weight; longitudinal-only $\langle m^2\rangle$ is interim.
 
-**Review items (design before code):**
+**Design owner.** Full kinematics, sign, dressing chain, SCR 2nd path, and Exit gates are recorded in [`00_design_plan.md`](00_design_plan.md) Stage 3 (“Dynamical $\operatorname{Im}\chi_\perp(q,\omega)$ — authorized extension”) with Stage 5 pointer. **Do not copy that design here.**
 
-1. **API ownership.** New dynamical transverse evaluator lives in `TransverseSpin.hpp` (or a dedicated header) without absorbing Stage 4 Stoner or Stage 5 `λ`. Stage 3 Exit (Goldstone at $\omega=0$) must stay green.
-2. **Kinematics.** Absolute $(q,\omega)$ with $\Delta$ and $f_\uparrow-f_\downarrow$; reduced variables per surface if needed; no reuse of one-surface `ξ±` as a substitute for $\Delta$.
-3. **Im convention.** Document sign so that magnetic $\operatorname{Im}\chi_\perp>0$ for $\omega>0$ feeds the same $C=1/\pi$ SCR integral without `(3/(2π))·(7/40)`.
-4. **Stoner + SCR.** Dress with existing `evaluate_stoner_transverse` / `evaluate_scr_transverse_from_stage4` only; do not fold `λ` into the bare bubble.
-5. **Control window.** Same $(q_c,\omega_c)$, small magnetization, `outside SCR control`; never claim Moriya on charge default meshes ($\bar{q}\sim50$, $\bar{\omega}\sim30$).
-6. **Tests.** Extend `Stage3GoldstoneTest` and/or add a dynamical transverse gate; keep `Stage5ScrTest` regression; optional dual-channel $\langle m^2\rangle$ comparison (L vs T) under the same window.
-7. **Authorization.** Requires an explicit design pass in `00` Stage 3/5 (pointer only in this file). Do not edit `02` §1.
+**Implementation status.** Bare dynamical API and `Stage3TransverseDynamicTest` implemented in-tree (design in `00` Stage 3). **Next:** optional ScrLambda transverse 2nd Im $\langle m^2\rangle$ integral; then sync when requested. Keep Goldstone + Stage 0–5 regression green. Do not edit `02` §1. Completion / Release / Zenodo still on hold (§2–§3).
 
-**Out of scope until separately authorized:** crystal CG from Wigner as a substitute bubble; wiring Keldysh `chi_spin_retarded`; CLI default `λ` on.
+**Still out of scope:** Wigner CG as bubble substitute; `chi_spin_retarded`; CLI `λ` on; `spin-polarization` complete / Release / Zenodo (§2–§3).
 
 ---
 

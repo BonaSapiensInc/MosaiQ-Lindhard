@@ -158,6 +158,14 @@ target_compile_options(test_stage3_goldstone PRIVATE -UNDEBUG)
 
 add_test(NAME Stage3GoldstoneTest COMMAND test_stage3_goldstone)
 
+add_executable(test_stage3_transverse_dynamic test_stage3_transverse_dynamic.cpp)
+
+target_link_libraries(test_stage3_transverse_dynamic PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage3_transverse_dynamic PRIVATE -UNDEBUG)
+
+add_test(NAME Stage3TransverseDynamicTest COMMAND test_stage3_transverse_dynamic)
+
 add_executable(test_stage4_stoner test_stage4_stoner.cpp)
 
 target_link_libraries(test_stage4_stoner PRIVATE mosaiq::mosaiq)

@@ -17,6 +17,7 @@
 
 namespace {
 
+using mosaiq::evaluate_transverse_bare_dynamic;
 using mosaiq::evaluate_transverse_bare_static;
 using mosaiq::evaluate_transverse_test_local_static;
 using mosaiq::make_transverse_spin_state;
@@ -125,6 +126,15 @@ int main()
         n, zeta, /*kT=*/0.0, /*gamma_up=*/1.0, /*gamma_down=*/1.0);
     require(std::abs(long_pair.up.n - dens.n_up) < 1.0e-15,
             "Stage 2 densities still match transverse state inputs");
+
+    // Dynamical ω=0 recovery (static Goldstone Exit unchanged above).
+    const auto dyn0 = evaluate_transverse_bare_dynamic(state, q_small, 0.0);
+    require(std::abs(dyn0.real() - bare.real()) < 1.0e-15,
+            "dynamic omega=0 Re matches static bare");
+    require(std::abs(dyn0.imag()) < 1.0e-15, "dynamic omega=0 Im is 0");
+    const double omega_pos = 0.1 * Delta;
+    const auto dyn_pos = evaluate_transverse_bare_dynamic(state, q_mid, omega_pos);
+    require(dyn_pos.imag() >= 0.0, "dynamic Im >= 0 for omega > 0");
 
     std::cout << "Stage 3 Goldstone / broken-gap gates passed.\n";
     return 0;

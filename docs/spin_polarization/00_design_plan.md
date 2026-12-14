@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. [`03_followup_roadmap.md`](03_followup_roadmap.md) collects post–Stage-5 follow-ups (transverse dynamical Im review, completion checklist, Release/Zenodo, external unchecked items) without restating Exit rules. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including Stages 1–4 designs and the Stage 5 SCR `λ` design (control window, $q_c$, $\omega_c$, $\langle m^2\rangle$ integral upgrade, Exit test). Do not copy those rules into the companions.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. [`03_followup_roadmap.md`](03_followup_roadmap.md) collects post–Stage-5 sequencing (completion checklist, Release/Zenodo hold, external unchecked items) and points here for the transverse dynamical Im design. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including Stages 1–5 designs and the Stage 3 dynamical $\operatorname{Im}\chi_\perp$ extension design. Do not copy those rules into the companions.
 
 ---
 
@@ -273,7 +273,7 @@ Failure of either Exit stops the design. Transverse physics is Stage 3 (`Transve
 
 ### Stage 3 — Transverse bubble as a new function
 
-**Status.** Bare transverse layer and Exit: `simulator/src/engine/TransverseSpin.hpp`; `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`). Prerequisites: Stage 0 card, Stage 1 `g_s` table, Stage 2 longitudinal layer (including finite $\zeta$). Do not widen `evaluate_lindhard` or `LongitudinalSpin.hpp` with transverse arguments.
+**Status.** Bare transverse layer: `simulator/src/engine/TransverseSpin.hpp`. Static Exit: `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) — $\chi_\perp^0(q,\omega=0)=(m/\Delta)L(q)$, $L(0)=1$. Dynamical bare API: `evaluate_transverse_bare_dynamic` with Exit `simulator/tests/test_stage3_transverse_dynamic.cpp` (`Stage3TransverseDynamicTest`). Prerequisites: Stage 0 card, Stage 1 `g_s` table, Stage 2 longitudinal layer (including finite $\zeta$). Do not widen `evaluate_lindhard` or `LongitudinalSpin.hpp` with transverse arguments. Static Goldstone Exit stays locked; ScrLambda **2nd** Im integral path remains optional/deferred.
 
 **Do.** A **separate** transverse kernel (`simulator/src/engine/TransverseSpin.hpp`), not a wrapper around `evaluate_lindhard` and not an extension of `LongitudinalSpin.hpp`. Absolute energy / momentum units (or an explicit absolute reference energy), with:
 
@@ -288,9 +288,9 @@ k_{F\uparrow},\; k_{F\downarrow}
 \quad\text{from Stage 2 densities},
 $$
 
-and common temperature $T$. The bare transverse bubble $\chi_\perp^0(q,\omega)$ (or $\chi^{+-}$) integrates the spin-flip particle–hole continuum with those occupations and two Fermi surfaces. Finite magnetization for Exit gates uses Stage 2 $\zeta \neq 0$ (and a consistent $\Delta$ tied to that magnetization).
+and common temperature $T$ (`TransverseSpinState::kT`). The bare transverse bubble $\chi_\perp^0(q,\omega)$ (or $\chi^{+-}$) is the spin-flip channel with those occupations and **two** Fermi surfaces. Finite magnetization for Exit gates uses Stage 2 $\zeta \neq 0$ (and a consistent $\Delta$ tied to that magnetization). Homogeneous $T\to 0$ gate: $m = n_\uparrow - n_\downarrow = \int(f_\uparrow-f_\downarrow)$ as already used by `occupation_difference_density`.
 
-**Stage 4 boundary (denominator).** Stage 3 owns the **bare** transverse bubble. Goldstone Exit may use a **test-local** interaction wrap whose $I$ (or equivalent) is consistent with $\Delta$ and $m \propto n_\uparrow - n_\downarrow$. That wrap is **not** the production Stoner API. Stage 4 owns the production spin-channel denominator whose $I = 0$ limit returns Stage 2 (longitudinal) and Stage 3 (transverse bubble). Stage 5 `λ` stays out of Stage 3.
+**Stage 4 boundary (denominator).** Stage 3 owns the **bare** transverse bubble (static today; dynamical when implemented). Goldstone Exit may use a **test-local** interaction wrap whose $I$ (or equivalent) is consistent with $\Delta$ and $m \propto n_\uparrow - n_\downarrow`. That wrap is **not** the production Stoner API. Stage 4 owns the production spin-channel denominator whose $I = 0$ limit returns Stage 2 (longitudinal) and Stage 3 (transverse bubble). Stage 5 `λ` stays out of Stage 3.
 
 **Do not.**
 
@@ -299,6 +299,7 @@ and common temperature $T$. The bare transverse bubble $\chi_\perp^0(q,\omega)$ 
 - Use `fermi_wavevector_from_rs` as $k_{F\sigma}$.
 - Add `Δ`, $f_\uparrow-f_\downarrow$, or a transverse index to `evaluate_lindhard` or to `LongitudinalSpin.hpp` types / signatures.
 - Absorb Stage 4’s production Stoner factor or Stage 5’s mode-coupling `λ` into this kernel.
+- Fill Keldysh `chi_spin_retarded`, move crystal `(k,q)` here, or substitute Wigner CG for the jellium bubble.
 
 **Goldstone gates** (independent of charge sum-rule / Zeta / static-`S` tests). Define a static transverse gap probe on a small-$q$ window, e.g.
 
@@ -312,7 +313,79 @@ $$
 2. **Broken.** Same bubble with deliberately broken consistency (wrong $I$, mismatched $\Delta$, or interaction off): $|G(q)| > \varepsilon_{\mathrm{break}} > 0$ in that window.
 3. **Isolation.** No shared asserts or pathways with `SumRulesTest`, Zeta-RPA, or charge `S`. Stage 2 longitudinal Exits remain regression-only.
 
-**Exit.** `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) asserts bare $\chi_\perp^0\to m/\Delta$ as $q\to 0$, intact Goldstone $|G(q)|<\varepsilon$ with test-local $I=\Delta/m$, broken finite $|G|$ when $I$ is detuned, $I=0$ returning the bare bubble, and Stage 2 density inputs unchanged. Failure here stops the design. Longitudinal Stage 2 remains unchanged. The present bare kernel uses the Stoner identity $\chi_\perp^0(q)=(m/\Delta)L(q)$ with $L(0)=1$; a fuller spin-flip continuum quadrature may replace $L(q)$ later without moving into Stage 4.
+**Exit (static, locked).** `simulator/tests/test_stage3_goldstone.cpp` (`Stage3GoldstoneTest`) asserts bare $\chi_\perp^0\to m/\Delta$ as $q\to 0$, intact Goldstone $|G(q)|<\varepsilon$ with test-local $I=\Delta/m$, broken finite $|G|$ when $I$ is detuned, $I=0$ returning the bare bubble, and Stage 2 density inputs unchanged. Failure here stops the design. Longitudinal Stage 2 remains unchanged. The present bare kernel uses the Stoner identity $\chi_\perp^0(q)=(m/\Delta)L(q)$ with $L(0)=1$.
+
+#### Dynamical $\operatorname{Im}\chi_\perp(q,\omega)$ — authorized extension
+
+**Status.** Bare dynamical API shipped: `evaluate_transverse_bare_dynamic` / `transverse_dynamic_form_factor` / `transverse_spin_flip_energy_scale` in `TransverseSpin.hpp`. Exit: `Stage3TransverseDynamicTest` (+ ω=0 checks in `Stage3GoldstoneTest`). Optional ScrLambda transverse $\langle m^2\rangle$ integral (2nd Im path) not yet wired.
+
+**Placement.** Bare dynamical evaluation lives in `TransverseSpin.hpp`. Name: `evaluate_transverse_bare_dynamic(state, q_absolute, omega_absolute) → std::complex<double>`. **Do not** change existing static signatures (`evaluate_transverse_bare_static`, test-local wrap, gap probe). **Do not** modify `StonerSpin.hpp`, `ScrLambda.hpp`, `LongitudinalSpin.hpp`, `evaluate_lindhard`, or `02` §1.
+
+**Kinematics (absolute units).**
+
+| Ingredient | Role |
+|------------|------|
+| $q$ | Absolute momentum transfer |
+| $\omega$ | Absolute frequency (Hartree) |
+| $\Delta$ | Exchange splitting (`state.Delta > 0`) |
+| $m$ / $f_\uparrow-f_\downarrow$ | Magnetization / occupation difference (`occupation_difference_density`; finite-$T$ occupations may refine later using `state.kT`) |
+| $k_{F\uparrow},\,k_{F\downarrow}$ | Two surfaces from $n_\sigma$ (already on `TransverseSpinState`) |
+| $T$ | Shared absolute $k_B T$ (`state.kT`); not charge `τ/γ` pathways |
+
+Forbidden substitute: one-surface `ξ±` shifted by $\Delta$ inside `evaluate_lindhard`.
+
+**Bare dynamical skeleton (implemented).** Factor the bubble as
+
+$$
+\chi_\perp^0(q,\omega)
+=
+\frac{m}{\Delta}\,
+\mathcal{L}(q,\omega;\,k_{F\uparrow},k_{F\downarrow},\Delta,T),
+$$
+
+with $\Omega=\Delta+\bar{v}|q|+k_B T$, $\bar{v}=(k_{F\uparrow}+k_{F\downarrow})/2$, $x=\omega/\Omega$, and the relaxational pair $\operatorname{Re}\mathcal{L}=L(q)/(1+x^2)$, $\operatorname{Im}\mathcal{L}=L(q)\,x/(1+x^2)$ (spectral weight for $\chi$ uses $|m|/\Delta$ so $\operatorname{Im}\chi_\perp^0\ge 0$ for $\omega>0$). Constraints:
+
+1. **Static recovery.** $\mathcal{L}(q,\omega=0)=L(q)$ so $\chi_\perp^0(q,0)$ equals `evaluate_transverse_bare_static`.
+2. **Odd Im.** $\operatorname{Im}\mathcal{L}(q,-\omega)=-\operatorname{Im}\mathcal{L}(q,\omega)$; in particular $\operatorname{Im}\chi_\perp^0(q,0)=0$.
+3. **Magnetic sign (this tree).** For $\omega>0$, $\operatorname{Im}\chi_\perp^0(q,\omega)\ge 0$.
+4. **Continuum support.** Scale $\Omega(\Delta,k_{F\sigma},q,T)$ as above — soft long-wavelength weight for control-window SCR ($\bar{q}\le O(1)$, low $\omega$), not charge meshes $\bar{q}\sim 50$, $\bar{\omega}\sim 30$.
+5. **Re.** Dispersive factor with $\operatorname{Re}\mathcal{L}(q,\omega\to 0)\to L(q)$; Stage 0 card Hilbert ownership is **not** reopened (`02` §1 untouched).
+
+**Dressing chain (outside Stage 3).** Bare dynamical $\chi_\perp^0$ is passed **unchanged in type** into existing APIs only:
+
+$$
+\chi_\perp^{\mathrm{Stoner}}
+=
+\texttt{evaluate\_stoner\_transverse}(\chi_\perp^0,I),
+\qquad
+\chi_\perp^{\mathrm{SCR}}
+=
+\texttt{evaluate\_scr\_transverse\_from\_stage4}(\chi_\perp^{\mathrm{Stoner}},\lambda).
+$$
+
+Those headers already scale $\operatorname{Im}$ by the same real denominator as $\operatorname{Re}$. Stage 3 must not embed $I$ or $\lambda$ in the bare dynamical kernel. Test-local Goldstone wrap remains $\omega=0$ Exit-only.
+
+**SCR connection (Stage 5 consumer).** Optional **2nd Im supply path** (after bare dynamical lands):
+
+$$
+\langle m^2\rangle_\perp
+=
+C\int_0^{q_c} q^2\,dq\int_0^{\omega_c}d\omega\;
+\coth\!\left(\frac{\omega}{2T}\right)
+\operatorname{Im}\chi_\perp^{\mathrm{SCR}}(q,\omega),
+\quad C=1/\pi,
+$$
+
+using $\operatorname{Im}\chi_\perp^{\mathrm{SCR}}\ge 0$ for $\omega>0$, **without** `(3/(2π))·(7/40)`. Same `ScrControlWindow` ($q_c$, $\omega_c$, small $|\zeta|$), `outside SCR control` on window breach / charge-mesh scale, `scr_lambda_default()=0`. Longitudinal 1st path stays; do not break `Stage5ScrTest` regression. Dual-channel L vs T $\langle m^2\rangle$ under one window is optional.
+
+**Dynamical Exit.** Keep all static Goldstone asserts. `Stage3GoldstoneTest` checks ω=0 recovery; `Stage3TransverseDynamicTest` asserts:
+
+1. $\omega=0$: dynamical Re matches static bare; Im $=0$.
+2. $\omega>0$: $\operatorname{Im}\chi_\perp^0\ge 0$ (and odd Im) on control-window samples.
+3. Dressing via existing Stage 4/5 APIs only: $I=0$ / $\lambda=0$ restores bare / Stage 4; $\lambda\uparrow$ reduces $\operatorname{Im}$; `outside SCR control` on window breach / charge-mesh scale.
+4. Regression: `Stage0CardTest` … `Stage5ScrTest` green; no Zeta / `SumRulesTest` pathway sharing.
+
+**Completion / Release.** This extension does **not** by itself authorize `spin-polarization` complete, GitHub Release, or Zenodo (`03` §2–§3 remain on hold).
 
 ### Stage 4 — Stoner denominator on the spin channel only
 
@@ -354,7 +427,7 @@ Failure here stops the design.
 
 ### Stage 5 — SCR `λ`, off by default, after the rest
 
-**Status.** SCR layer and Exit gates: `simulator/src/engine/ScrLambda.hpp`; `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`). Prerequisites: Stages 0–4. Does not widen `evaluate_lindhard`, `LongitudinalSpin.hpp`, `TransverseSpin.hpp`, or `StonerSpin.hpp`. Default `λ` remains off (`scr_lambda_default() = 0.0`). $\langle m^2\rangle$ uses the $\coth\cdot\operatorname{Im}$ integral (`scr_mean_square_moment_integral`, $C=1/\pi$, longitudinal 1st Im path); the static `scr_mean_square_moment_proxy` remains only as a deprecated aid.
+**Status.** SCR layer and Exit gates: `simulator/src/engine/ScrLambda.hpp`; `simulator/tests/test_stage5_scr.cpp` (`Stage5ScrTest`). Prerequisites: Stages 0–4. Does not widen `evaluate_lindhard`, `LongitudinalSpin.hpp`, `TransverseSpin.hpp`, or `StonerSpin.hpp`. Default `λ` remains off (`scr_lambda_default() = 0.0`). $\langle m^2\rangle$ uses the $\coth\cdot\operatorname{Im}$ integral (`scr_mean_square_moment_integral`, $C=1/\pi$, **longitudinal 1st Im path**); the static `scr_mean_square_moment_proxy` remains only as a deprecated aid. A **transverse 2nd Im path** is designed under Stage 3 dynamical $\operatorname{Im}\chi_\perp$ (above); wiring it into `ScrLambda` is deferred until that bare dynamical API exists and must not change Stage 4/5 public signatures beyond additive ScrLambda helpers.
 
 **Do.** Moriya SCR mode-coupling only after Stages 0–4. Response skeleton (see §1.1):
 
@@ -384,8 +457,8 @@ $$
 
 - **Channel / unit constant $C$.** Fixed in this note as $C = 1/\pi$ for the longitudinal spin-fluctuation channel in the engine’s natural response units. Do not retune $C$ to close a charge sum rule. Do **not** multiply by `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`.
 - **$\chi_{\mathrm{SCR}}$.** Stage 4 production spin response dressed only by existing `ScrLambda` maps (`evaluate_scr_*_from_stage4`); $\lambda = 0$ leaves Stage 4 unchanged.
-- **1st Im supply path (authorized for the upgrade).** Longitudinal dynamical $\operatorname{Im}$: `evaluate_longitudinal_spin_lindhard` $\to$ DOS-once natural sum $\to$ `evaluate_stoner_longitudinal` $\to$ `evaluate_scr_longitudinal_from_stage4`. Uses existing Stage 2/4 APIs without widening their signatures.
-- **Out of scope for this upgrade.** Transverse dynamical $\operatorname{Im}\chi_\perp(q,\omega)$: `TransverseSpin.hpp` remains static-only; a dynamical transverse Im API needs a separate Stage 3 design authorization. Longitudinal-only SCR is an interim spectral source, not a claim of full spin-rotational Moriya completeness.
+- **1st Im supply path (shipped).** Longitudinal dynamical $\operatorname{Im}$: `evaluate_longitudinal_spin_lindhard` $\to$ DOS-once natural sum $\to$ `evaluate_stoner_longitudinal` $\to$ `evaluate_scr_longitudinal_from_stage4`. Uses existing Stage 2/4 APIs without widening their signatures.
+- **2nd Im supply path (bare ready; ScrLambda integral not yet wired).** Stage 3 `evaluate_transverse_bare_dynamic` exists and dresses via `evaluate_stoner_transverse` / `evaluate_scr_transverse_from_stage4` in tests. Feeding that spectral weight into a ScrLambda-owned $C=1/\pi$ $\langle m^2\rangle_\perp$ integral remains deferred. Longitudinal $\langle m^2\rangle$ stays the shipped SCR integral path.
 - **Mesh.** Trapezoidal (or equivalent) $(q,\omega)$ grid **owned by `ScrLambda`**, capped by $(q_c,\omega_c)$. Never route through `evaluate_rpa_response` or the charge default mesh ($\bar{q}$ to $50$, $\bar{\omega}$ to $30$).
 
 `λ` is fixed so that the mean-square spin matches that integral in the controlled window. $q_c$ and $\omega_c$ are explicit arguments and are recorded in results / diagnostics.

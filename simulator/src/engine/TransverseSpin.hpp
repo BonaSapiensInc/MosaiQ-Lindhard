@@ -104,6 +104,59 @@ struct TransverseSpinState {
     return {chi0, 0.0};
 }
 
+/// Spin-flip continuum energy scale Ω(q; Δ, k_{F↑}, k_{F↓}, T).
+/// Ω = Δ + v̄|q| + k_B T with v̄ = (k_{F↑}+k_{F↓})/2 (m = 1 Hartree units).
+/// Not a one-surface ξ± shift; not charge τ/γ.
+[[nodiscard]] inline double transverse_spin_flip_energy_scale(
+    const TransverseSpinState& state,
+    double q_absolute) noexcept
+{
+    const double v_bar = transverse_momentum_scale(state);  // = k̄_F at m=1
+    const double q_abs = (q_absolute >= 0.0) ? q_absolute : -q_absolute;
+    const double kT = (state.kT > 0.0) ? state.kT : 0.0;
+    const double Omega = state.Delta + v_bar * q_abs + kT;
+    return (Omega > 0.0) ? Omega : state.Delta;
+}
+
+/// Dynamical form factor ℒ(q,ω): ℒ(q,0)=L(q); Im odd in ω; Re→L(q) as ω→0.
+/// Relaxational pair: Re = L/(1+x²), Im_unit = x/(1+x²), x=ω/Ω.
+[[nodiscard]] inline std::complex<double> transverse_dynamic_form_factor(
+    double q_absolute,
+    double omega_absolute,
+    const TransverseSpinState& state) noexcept
+{
+    const double Lq = transverse_static_form_factor(q_absolute, state);
+    if (!(std::abs(omega_absolute) > 0.0)) {
+        return {Lq, 0.0};
+    }
+    const double Omega = transverse_spin_flip_energy_scale(state, q_absolute);
+    if (!(Omega > 0.0)) {
+        return {Lq, 0.0};
+    }
+    const double x = omega_absolute / Omega;
+    const double denom = 1.0 + x * x;
+    return {Lq / denom, Lq * (x / denom)};
+}
+
+/// Bare dynamical transverse bubble χ_⊥⁰(q,ω)=(m/Δ)ℒ(q,ω).
+/// ω=0 recovers evaluate_transverse_bare_static. Im(q,−ω)=−Im(q,ω).
+/// For ω>0: Im χ_⊥⁰ ≥ 0 (magnetic convention; uses |m|/Δ on the spectral weight).
+/// Does not call evaluate_lindhard, Stoner, SCR λ, Zeta, Coulomb, or 7/40.
+[[nodiscard]] inline std::complex<double> evaluate_transverse_bare_dynamic(
+    const TransverseSpinState& state,
+    double q_absolute,
+    double omega_absolute) noexcept
+{
+    const double m = occupation_difference_density(state);
+    if (!(state.Delta > 0.0) || !(std::abs(m) > 0.0)) {
+        return {0.0, 0.0};
+    }
+    const auto L = transverse_dynamic_form_factor(q_absolute, omega_absolute, state);
+    const double pre_re = m / state.Delta;
+    const double pre_im = std::abs(m) / state.Delta;
+    return {pre_re * L.real(), pre_im * L.imag()};
+}
+
 /// Magnetization-consistent test-local interaction: I = Δ / m.
 /// Not the Stage 4 production Stoner API.
 [[nodiscard]] inline double transverse_test_local_consistent_I(
