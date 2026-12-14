@@ -158,6 +158,14 @@ target_compile_options(test_stage3_goldstone PRIVATE -UNDEBUG)
 
 add_test(NAME Stage3GoldstoneTest COMMAND test_stage3_goldstone)
 
+add_executable(test_stage4_stoner test_stage4_stoner.cpp)
+
+target_link_libraries(test_stage4_stoner PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage4_stoner PRIVATE -UNDEBUG)
+
+add_test(NAME Stage4StonerTest COMMAND test_stage4_stoner)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)

@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table, the Stage 2 longitudinal spin-layer design, and the Stage 3 transverse-bubble / Goldstone design (separate kernel, bans, Exit test). Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including Stages 1–3 designs and the Stage 4 spin-channel Stoner denominator (sign dictionary, $I=0$ restoration, Exit test). Do not copy those rules into either companion.
 
 ---
 
@@ -316,11 +316,41 @@ $$
 
 ### Stage 4 — Stoner denominator on the spin channel only
 
-**Do.** A spin-channel factor whose `I = 0` limit returns stage 2 (longitudinal) and stage 3 (transverse). Choose the sign so that, in the stage-0 density-response convention, `I` approaching criticality **enhances** the spin response. Ions stay on the charge interaction. `W_ζ` is not a model for `I`.
+**Status.** Production wrap and Exit: `simulator/src/engine/StonerSpin.hpp`; `simulator/tests/test_stage4_stoner.cpp` (`Stage4StonerTest`). Must not live inside `evaluate_lindhard` or `LongitudinalSpin.hpp`, and must not replace Stage 3’s test-local wrap as the production default. Prerequisites: Stage 0 density-response card, Stage 2 longitudinal layer, Stage 3 bare transverse bubble. Stage 5 `λ` stays out.
 
-**Do not.** Dress `v_ii` or `v_ei` with `I`. Do not enable this denominator from `is_strong_coupling` or `--pathway zeta-rpa`.
+**Do.** A **production** spin-channel Stoner wrap that calls Stage 2 / Stage 3 bare responses and returns an enhanced (or bare) susceptibility. With $I \ge 0$:
 
-**Exit.** `I = 0` matches stages 2–3. A known subcritical `I` enhances; the denominator zero is not reachable by flipping the engine’s negative bubble into the positive-`χ` formula by accident.
+| Channel | Bare (Stage 2 / 3) | Production denominator | Enhancement as $I \to I_c^-$ |
+|---------|---------------------|------------------------|------------------------------|
+| Longitudinal | $\chi_L^0 < 0$ (Stage 0 / Stage 2 density-response sign) | $\chi_L = \chi_L^0 / (1 + I \chi_L^0)$ so $1 - I\|\chi_L^0\|$ | $\|\chi_L\|$ **increases** (more negative) |
+| Transverse | $\chi_\perp^0 > 0$ (`evaluate_transverse_bare_static`) | $\chi_\perp = \chi_\perp^0 / (1 - I \chi_\perp^0)$ | $\|\chi_\perp\|$ **increases** (more positive) |
+
+Equivalent option: map $\chi_{\mathrm{mag}} = -\chi_L^0$ and use a single magnetic-form factor $\chi/(1-I\chi)$ on that map; Exit must still forbid feeding raw $\chi_L^0<0$ into $\chi/(1-I\chi)$ unchanged (§2.2).
+
+**$I = 0$ restoration.**
+
+- Longitudinal: identity through the wrap equals Stage 2 dual-call / $D_\sigma$ assembly (same numbers as without Stoner).
+- Transverse: identity equals **bare** `evaluate_transverse_bare_static`, not Stage 3 `evaluate_transverse_test_local_static`. The test-local wrap ($I=\Delta/m$ for Goldstone Exit) remains Stage 3 Exit-only; Stage 4 owns the production API and its $I$ parameter.
+
+**Ownership vs Stage 3 test-local.** Stage 3 may keep `transverse_test_local_consistent_I` / `evaluate_transverse_test_local_static` for Goldstone gates. Stage 4 must not silently alias those symbols as the CLI/production Stoner path. Document and name the production entry points separately (e.g. `evaluate_stoner_longitudinal` / `evaluate_stoner_transverse`).
+
+**Do not.**
+
+- Dress `v_ii` or `v_ei` with $I$; use `W_\zeta` as a model for $I$; multiply by `(3/(2π))·(7/40)` / `reduced_lindhard_static_normalization`.
+- Use `fermi_wavevector_from_rs` as $k_{F\sigma}$.
+- Enable this denominator from `is_strong_coupling` or `--pathway zeta-rpa` / `select_response_pathway`.
+- Absorb Stage 5 mode-coupling `λ` into the Stoner factor.
+- Add $I$ (or a Stoner flag) to `evaluate_lindhard`.
+- Feed engine $\chi_L^0 < 0$ into $\chi/(1 - I\chi)$ unchanged (that yields $1 + \|I\chi\|$ and **suppresses** — §2.2).
+
+**Exit.** `simulator/tests/test_stage4_stoner.cpp` (`Stage4StonerTest`) asserts:
+
+1. **$I = 0$ restoration.** Longitudinal matches Stage 2; transverse matches Stage 3 bare.
+2. **Subcritical enhancement.** For a documented $0 < I < I_c$, $|\chi_L|$ and $|\chi_\perp|$ increase relative to $I=0$ (signs per the table above).
+3. **Wrong-sign failure.** Reconstructing longitudinal response with $\chi_L^0/(1 - I\chi_L^0)$ (density-response $\chi_L^0 < 0$) must **not** pass as enhancement (suppression / wrong denominator detected).
+4. **Isolation.** No shared pathway with charge Zeta-RPA, `coulomb_potentials_rational`, or `SumRulesTest`. Stage 0–3 regression gates stay green.
+
+Failure here stops the design.
 
 ### Stage 5 — SCR `λ`, off by default, after the rest
 
