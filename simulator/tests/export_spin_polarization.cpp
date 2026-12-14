@@ -42,6 +42,9 @@ using mosaiq::scr_window_oversized;
 using mosaiq::spin_densities_from_polarization;
 using mosaiq::transverse_momentum_scale;
 
+// Match Lindhard display mesh (scripts/plot_Sqw.py DISPLAY_MESH_POINTS = 400).
+constexpr int kDisplayMesh = 400;
+
 [[nodiscard]] std::filesystem::path resolve_output_dir(int argc, char** argv)
 {
     if (argc > 1) {
@@ -49,6 +52,23 @@ using mosaiq::transverse_momentum_scale;
     }
     // Default: repo-root output/spin-polarization/ (cwd = project root).
     return std::filesystem::path{"output"} / "spin-polarization";
+}
+
+[[nodiscard]] std::complex<double> bare_longitudinal_natural(
+    const mosaiq::LongitudinalSpinPair& pair,
+    double q,
+    double omega) noexcept
+{
+    // q=0 hits a singular reduced-q path in evaluate_lindhard; floor like t0 2d plots.
+    const double q_floor = 1.0e-8 * std::max(pair.up.k_F, pair.down.k_F);
+    const double q_eval = (q > q_floor) ? q : q_floor;
+    const auto chi_up = evaluate_longitudinal_spin_lindhard(pair.up, q_eval, omega);
+    const auto chi_down = evaluate_longitudinal_spin_lindhard(pair.down, q_eval, omega);
+    return natural_longitudinal_charge_sum(
+        chi_up,
+        density_of_states_spin(pair.up),
+        chi_down,
+        density_of_states_spin(pair.down));
 }
 
 }  // namespace
@@ -75,6 +95,8 @@ int main(int argc, char** argv)
         make_polarized_longitudinal_pair_from_zeta(n, zeta, kT, 1.0, 1.0);
     const double k_scale = transverse_momentum_scale(tstate);
     const double E_F_min = std::min(pair.up.E_F, pair.down.E_F);
+    const double D_up = density_of_states_spin(pair.up);
+    const double D_down = density_of_states_spin(pair.down);
 
     // Stoner I from small-q static / longitudinal response (same as Stage5ScrTest).
     const double q0 = 1.0e-3 * k_scale;
@@ -85,10 +107,7 @@ int main(int argc, char** argv)
     const auto chi_down = evaluate_longitudinal_spin_lindhard(
         pair.down, 1.0e-4 * pair.down.k_F, 0.0);
     const auto chi_L0 = natural_longitudinal_charge_sum(
-        chi_up,
-        density_of_states_spin(pair.up),
-        chi_down,
-        density_of_states_spin(pair.down));
+        chi_up, D_up, chi_down, D_down);
     const double I_L = 0.2 / std::abs(chi_L0.real());
 
     ScrControlWindow window{};
@@ -124,17 +143,19 @@ int main(int argc, char** argv)
             << "# columns: omega  Im_chi0  Im_chi_stoner  Im_chi_scr_lam0  "
                "Im_chi_scr_lam  in_window\n";
         constexpr double lambda = 0.5;
-        // Match Lindhard display mesh density (scripts/plot_Sqw.py DISPLAY_MESH_POINTS = 400).
-        constexpr int n_w = 400;
-        for (int i = 0; i <= n_w; ++i) {
+        for (int i = 0; i <= kDisplayMesh; ++i) {
             const double omega =
-                (1.5 * window.omega_c) * static_cast<double>(i) / static_cast<double>(n_w);
+                (1.5 * window.omega_c) * static_cast<double>(i)
+                / static_cast<double>(kDisplayMesh);
             const auto chi0 = evaluate_transverse_bare_dynamic(tstate, q, omega);
             const auto chi4 = evaluate_stoner_transverse(chi0, I_T);
-            const auto chi_l0 = evaluate_scr_transverse_dynamic(tstate, q, omega, I_T, 0.0);
-            const auto chi_l = evaluate_scr_transverse_dynamic(tstate, q, omega, I_T, lambda);
+            const auto chi_l0 =
+                evaluate_scr_transverse_dynamic(tstate, q, omega, I_T, 0.0);
+            const auto chi_l =
+                evaluate_scr_transverse_dynamic(tstate, q, omega, I_T, lambda);
             const int in_win =
-                scr_in_control_window(q, omega, zeta, window) && !scr_window_oversized(window)
+                scr_in_control_window(q, omega, zeta, window)
+                        && !scr_window_oversized(window)
                     ? 1
                     : 0;
             out << omega << ' ' << chi0.imag() << ' ' << chi4.imag() << ' '
@@ -168,37 +189,98 @@ int main(int argc, char** argv)
         std::cout << "Wrote " << path << '\n';
     }
 
-    // --- 3) Control-window map (q, ω) → inside / outside SCR control ---
+    // --- 3) Transverse bare χ_⊥⁰(q,ω): Re + Im + SCR window mask (400×400) ---
     {
-        const auto path = out_dir / "spin_polarization_scr_window.dat";
+        const auto path = out_dir / "spin_polarization_chi_perp_map.dat";
+        const auto alias = out_dir / "spin_polarization_scr_window.dat";
+        std::ofstream out{path};
+        std::ofstream alias_out{alias};
+        if (!out || !alias_out) {
+            std::cerr << "Error: cannot write chi_perp map outputs\n";
+            return 1;
+        }
+        out << "# MosaiQ-Lindhard spin polarization — bare chi_perp^0(q,omega)\n"
+            << "# channel=transverse control q_c=" << window.q_c
+            << " omega_c=" << window.omega_c
+            << " q_bar_max=" << window.q_bar_max
+            << " omega_bar_max=" << window.omega_bar_max << " zeta=" << zeta
+            << " rs=" << rs << " Delta=" << Delta << " kT=" << kT << '\n'
+            << "# columns: q  omega  in_window  Re_chi0  Im_chi0\n"
+            << "# grid: n_q=n_omega=" << kDisplayMesh
+            << " (Lindhard DISPLAY_MESH_POINTS / t0 2d linspace)\n";
+        alias_out
+            << "# MosaiQ-Lindhard spin polarization — Im chi_perp^0(q,omega) + SCR window\n"
+            << "# control q_c=" << window.q_c << " omega_c=" << window.omega_c
+            << " q_bar_max=" << window.q_bar_max
+            << " omega_bar_max=" << window.omega_bar_max << " zeta=" << zeta << '\n'
+            << "# columns: q  omega  in_window  Im_chi0\n"
+            << "# grid: n_q=n_omega=" << kDisplayMesh
+            << " (alias of chi_perp_map Im; Lindhard DISPLAY_MESH_POINTS)\n";
+        const double q_max = 1.5 * window.q_bar_max;
+        const double w_max = 1.5 * window.omega_bar_max;
+        for (int iq = 0; iq <= kDisplayMesh; ++iq) {
+            const double q =
+                q_max * static_cast<double>(iq) / static_cast<double>(kDisplayMesh);
+            for (int iw = 0; iw <= kDisplayMesh; ++iw) {
+                const double omega =
+                    w_max * static_cast<double>(iw)
+                    / static_cast<double>(kDisplayMesh);
+                const int in_win =
+                    scr_in_control_window(q, omega, zeta, window)
+                            && !scr_window_oversized(window)
+                        ? 1
+                        : 0;
+                const auto chi = evaluate_transverse_bare_dynamic(tstate, q, omega);
+                out << q << ' ' << omega << ' ' << in_win << ' ' << chi.real()
+                    << ' ' << chi.imag() << '\n';
+                alias_out << q << ' ' << omega << ' ' << in_win << ' ' << chi.imag()
+                          << '\n';
+            }
+        }
+        std::cout << "Wrote " << path << '\n';
+        std::cout << "Wrote " << alias << '\n';
+    }
+
+    // --- 4) Longitudinal bare χ_∥⁰(q,ω): Re + Im + SCR window mask (400×400) ---
+    {
+        const auto path = out_dir / "spin_polarization_chi_parallel_map.dat";
         std::ofstream out{path};
         if (!out) {
             std::cerr << "Error: cannot write " << path << '\n';
             return 1;
         }
-        out << "# MosaiQ-Lindhard spin polarization — Im chi_perp^0(q,omega) + SCR window\n"
-            << "# control q_c=" << window.q_c << " omega_c=" << window.omega_c
-            << " q_bar_max=" << window.q_bar_max
-            << " omega_bar_max=" << window.omega_bar_max << " zeta=" << zeta << '\n'
-            << "# columns: q  omega  in_window  Im_chi0\n"
-            << "# grid: n_q=n_omega=400 (Lindhard DISPLAY_MESH_POINTS / t0 2d linspace)\n";
-        // Same node count as plot_lindhard_t0_2d.py (400) and plot_Sqw DISPLAY_MESH_POINTS.
-        constexpr int n_q = 400;
-        constexpr int n_w = 400;
-        const double q_max = 1.5 * window.q_bar_max;
-        const double w_max = 1.5 * window.omega_bar_max;
-        for (int iq = 0; iq <= n_q; ++iq) {
-            const double q = q_max * static_cast<double>(iq) / static_cast<double>(n_q);
-            for (int iw = 0; iw <= n_w; ++iw) {
+        out << "# MosaiQ-Lindhard spin polarization — bare chi_parallel^0(q,omega)\n"
+            << "# channel=longitudinal control q_c=" << window_L.q_c
+            << " omega_c=" << window_L.omega_c
+            << " q_bar_max=" << window_L.q_bar_max
+            << " omega_bar_max=" << window_L.omega_bar_max << " zeta=" << zeta
+            << " rs=" << rs << " kT=" << kT << '\n'
+            << "# columns: q  omega  in_window  Re_chi0  Im_chi0\n"
+            << "# grid: n_q=n_omega=" << kDisplayMesh
+            << " (Lindhard DISPLAY_MESH_POINTS / t0 2d linspace)\n"
+            << "# note: chi0 = D_up*chi_tilde_up + D_down*chi_tilde_down "
+               "(natural longitudinal sum)\n";
+        const double q_max = 1.5 * window_L.q_bar_max;
+        const double w_max = 1.5 * window_L.omega_bar_max;
+        for (int iq = 0; iq <= kDisplayMesh; ++iq) {
+            if (iq % 40 == 0) {
+                std::cerr << "chi_parallel_map: iq=" << iq << "/" << kDisplayMesh
+                          << '\n';
+            }
+            const double q =
+                q_max * static_cast<double>(iq) / static_cast<double>(kDisplayMesh);
+            for (int iw = 0; iw <= kDisplayMesh; ++iw) {
                 const double omega =
-                    w_max * static_cast<double>(iw) / static_cast<double>(n_w);
+                    w_max * static_cast<double>(iw)
+                    / static_cast<double>(kDisplayMesh);
                 const int in_win =
-                    scr_in_control_window(q, omega, zeta, window) && !scr_window_oversized(window)
+                    scr_in_control_window(q, omega, zeta, window_L)
+                            && !scr_window_oversized(window_L)
                         ? 1
                         : 0;
-                const double im =
-                    evaluate_transverse_bare_dynamic(tstate, q, omega).imag();
-                out << q << ' ' << omega << ' ' << in_win << ' ' << im << '\n';
+                const auto chi = bare_longitudinal_natural(pair, q, omega);
+                out << q << ' ' << omega << ' ' << in_win << ' ' << chi.real()
+                    << ' ' << chi.imag() << '\n';
             }
         }
         std::cout << "Wrote " << path << '\n';
