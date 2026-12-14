@@ -4,7 +4,7 @@
 **Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
 **Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
 **Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
-**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the Stage 0 draft card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules. Do not copy those rules into either companion.
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the locked Stage 0 card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules, including the Stage 1 `g_s` ownership table. Do not copy those rules into either companion.
 
 ---
 
@@ -195,15 +195,24 @@ Each stage is blocked on the previous one. None of them is the production defaul
 
 **Do not.** Treat Appendix tolerances `2.0` and `4.0` as that lock. Do not change the sign of `lindhard_static_divided_difference`. Do not add spin arguments to `evaluate_lindhard`.
 
-**Exit.** A single convention card: density-response sign, DOS restoration, and Re–Im pair. Later stages cite that card and no other prefactor. The draft of that card, the manuscript factor of four, and the checks that must fail are in [`02_stage0_spec_card.md`](02_stage0_spec_card.md). They are not restated here. Giuliani and Vignale remains a cited reference and is not the standard for the card.
+**Exit.** A single convention card: density-response sign, DOS restoration, and Re–Im pair. Later stages cite that card and no other prefactor. The locked card, the manuscript factor of four, and the checks that must fail are in [`02_stage0_spec_card.md`](02_stage0_spec_card.md). They are not restated here. Giuliani and Vignale remains a cited reference and is not the standard for the card.
 
 ### Stage 1 — One owner for `g_s`
 
-**Do.** Write the ownership in one place: kernel per spin or spin-summed; DOS carries the sum or the per-spin piece; Keldysh `spin_degeneracy = 2` applies only to the charge assembly that already documents it.
+**Status.** Ownership is written here. The regression gate is `simulator/tests/test_stage1_gs.cpp` (`Stage1GsTest`). This is the only place that names who owns `g_s` for the Lindhard tree and for the Keldysh charge contract.
 
-**Do not.** Let each new spin block default to `×2`.
+**Do.** Keep the table below as the single owner map. Kernel per spin or spin-summed is decided by the row, not by a new argument on `evaluate_lindhard`.
 
-**Exit.** Unpolarized charge `Π₄` and the Lindhard DOS factor reproduce the stage-0 bubble with `g_s` counted once. A regression that doubles `g_s` must fail.
+| Layer | Path in this tree (or contract) | Owner of `g_s` | Rule |
+|-------|----------------------------------|----------------|------|
+| Reduced bubble | `evaluate_lindhard`, `real_lindhard_kk`, `imaginary_lindhard` in `simulator/src/engine/Lindhard.{hpp,cpp}` | None | No `g_s` / spin argument. Return is reduced $\tilde{\chi}$ (Stage 0 card). |
+| Unpolarized DOS | `density_of_states_at_fermi` / `susceptibility_in_natural_units` in `simulator/src/engine/RPA.hpp`; restore sites in `StructureFactor.cpp` `evaluate_rpa_response` | Lindhard assembly, once | $D=3n/(2E_F)$ already carries the unpolarized degeneracy. Natural $\chi=D\tilde{\chi}$. Do not multiply by another $2$. |
+| Future per-spin longitudinal (Stage 2) | Layer above the kernel; not implemented | Per-spin DOS $D_\sigma$ | Kernel called once per $\sigma$. DOS is $D_\sigma$. Do not also apply unpolarized $D$ or `spin_degeneracy`. |
+| Keldysh `Π₄` | `BlochAeDualResAePi4Options::spin_degeneracy` (not a symbol in this repository) | Charge / pair assembly only | Default `2` is applied outside `lindhard_static_divided_difference`. Spin blocks do not inherit it. |
+
+**Do not.** Add `g_s` to `evaluate_lindhard`. Apply $D$ both inside and outside the kernel. Let a new spin block default to `×2` or inherit `spin_degeneracy = 2`.
+
+**Exit.** Unpolarized Lindhard path: reduced Stage 0 static $-1$, natural static $-D$, with $D$ applied once. `Stage1GsTest` fails a doubled-$D$ reconstruction. The Keldysh `Π₄` factor remains a charge-assembly contract outside this tree; it is not re-applied on a spin block from this repository.
 
 ### Stage 2 — Longitudinal calls only, above the kernel
 

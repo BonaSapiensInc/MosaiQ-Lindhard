@@ -118,6 +118,14 @@ target_compile_options(test_stage0_card PRIVATE -UNDEBUG)
 
 add_test(NAME Stage0CardTest COMMAND test_stage0_card)
 
+add_executable(test_stage1_gs test_stage1_gs.cpp)
+
+target_link_libraries(test_stage1_gs PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage1_gs PRIVATE -UNDEBUG)
+
+add_test(NAME Stage1GsTest COMMAND test_stage1_gs)
+
 add_executable(test_omega_cut test_omega_cut.cpp)
 
 target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)

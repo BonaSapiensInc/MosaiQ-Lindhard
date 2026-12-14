@@ -209,11 +209,9 @@ The bridge that closes this item is:
 
 This bridge completes the former “page identity” open item. It does not claim that Pines–Nozières prints $-1$.
 
-### 3.3 Before Stage 1
+### 3.3 Stage 1 pointer
 
-Stage 1’s exit, one owner for `g_s`, stays in [`00_design_plan.md`](00_design_plan.md). This file does not restate it and does not edit that file.
+The Stage 1 `g_s` ownership table and exit live in [`00_design_plan.md`](00_design_plan.md). The regression gate is `Stage1GsTest` (`simulator/tests/test_stage1_gs.cpp`). This file does not restate that table.
 
-The numerical gates in §2.2 and the legacy-versus-cold check in §2.3 are assertions in `Stage0CardTest`. The older gates listed in §2.3 still pass and still do not lock this card by themselves. The reduction bridge above closes the literature-size gap for $-1$; it is not a $g_s$ test.
-
-Later stages cite §1: $\gamma=1$ static value $-1$, sign $\tilde{\chi}<0$, and partner $-(\pi\tau)/(4\bar{q})\,(L_--L_+)$. `Stage0CardTest` does not add $g_s$ to `evaluate_lindhard` and does not fail a second factor of $2$. That regression is Stage 1’s exit in `00_design_plan.md`.
+Later stages cite §1: $\gamma=1$ static value $-1$, sign $\tilde{\chi}<0$, and partner $-(\pi\tau)/(4\bar{q})\,(L_--L_+)$.
 

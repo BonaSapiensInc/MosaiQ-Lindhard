@@ -63,7 +63,9 @@ using ReducedTemperature = detail::StrongScalar<ReducedTemperatureTag, T>;
 template<ScalarPhysical T = double>
 using ReducedChemicalPotential = detail::StrongScalar<ReducedChemicalPotentialTag, T>;
 
-/// Lindhard susceptibility returned in natural (DOS-scaled) units.
+/// Lindhard susceptibility pair. `evaluate_lindhard` fills this in reduced
+/// units (before DOS). Callers restore natural units with
+/// `susceptibility_in_natural_units` or an explicit ×D.
 template<ScalarPhysical T = double>
 struct LindhardResult {
     T real_part{};

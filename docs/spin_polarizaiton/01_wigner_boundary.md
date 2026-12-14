@@ -14,7 +14,8 @@
 | Whether linking `MosaiQ-Wigner` fixes `L`, `S`, `J` inside Lindhard | This file |
 | What a longitudinal jellium (`0–2`) is allowed to call | This file, §2 |
 | Unchecked equalities and license / ODR items that block any later Wigner sentence in this directory | This file, §3 |
-| Stage 0 draft card, manuscript factor of four, and the checks that must fail | [`02_stage0_spec_card.md`](02_stage0_spec_card.md) |
+| Stage 0 locked card, manuscript factor of four, and the checks that must fail | [`02_stage0_spec_card.md`](02_stage0_spec_card.md) |
+| Stage 1 `g_s` ownership table and `Stage1GsTest` | [`00_design_plan.md`](00_design_plan.md) (Stage 1) |
 
 Stages `3–5` stay defined only in the companion. This file states the fence around them.
 
@@ -66,7 +67,7 @@ Homogeneous jellium has no little group. `SpaceGroup`, IBZ reduction, and Bloch 
 
 ### 2.1 Stage 0, then two scalar calls
 
-Stage 0 is the unpolarized lock whose draft card and failure checks are in [`02_stage0_spec_card.md`](02_stage0_spec_card.md). The Appendix gates `|ΔRe| ≤ 2` and Im tolerance `4` are not that lock. This file does not repeat the card.
+Stage 0 is the unpolarized lock whose card and failure checks are in [`02_stage0_spec_card.md`](02_stage0_spec_card.md). The Appendix gates `|ΔRe| ≤ 2` and Im tolerance `4` are not that lock. This file does not repeat the card. Stage 1’s single `g_s` owner is the table in [`00_design_plan.md`](00_design_plan.md); this file does not repeat that table.
 
 Stage 2, after that lock and after the single `g_s` owner (stage 1), is two calls of the existing scalar bubble. Each spin carries its own
 
