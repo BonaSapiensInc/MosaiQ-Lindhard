@@ -124,7 +124,8 @@ int main(int argc, char** argv)
             << "# columns: omega  Im_chi0  Im_chi_stoner  Im_chi_scr_lam0  "
                "Im_chi_scr_lam  in_window\n";
         constexpr double lambda = 0.5;
-        constexpr int n_w = 80;
+        // Match Lindhard display mesh density (scripts/plot_Sqw.py DISPLAY_MESH_POINTS = 400).
+        constexpr int n_w = 400;
         for (int i = 0; i <= n_w; ++i) {
             const double omega =
                 (1.5 * window.omega_c) * static_cast<double>(i) / static_cast<double>(n_w);
@@ -155,7 +156,7 @@ int main(int argc, char** argv)
             << " q_c_L=" << window_L.q_c << " omega_c_L=" << window_L.omega_c
             << " q_c_T=" << window.q_c << " omega_c_T=" << window.omega_c << '\n'
             << "# columns: lambda  m2_longitudinal  m2_transverse\n";
-        constexpr int n_lam = 40;
+        constexpr int n_lam = 80;
         for (int i = 0; i <= n_lam; ++i) {
             const double lambda = 2.0 * static_cast<double>(i) / static_cast<double>(n_lam);
             const double m2_L = scr_mean_square_moment_integral(
@@ -175,13 +176,15 @@ int main(int argc, char** argv)
             std::cerr << "Error: cannot write " << path << '\n';
             return 1;
         }
-        out << "# MosaiQ-Lindhard spin polarization — SCR control window mask\n"
-            << "# q_c=" << window.q_c << " omega_c=" << window.omega_c
+        out << "# MosaiQ-Lindhard spin polarization — Im chi_perp^0(q,omega) + SCR window\n"
+            << "# control q_c=" << window.q_c << " omega_c=" << window.omega_c
             << " q_bar_max=" << window.q_bar_max
             << " omega_bar_max=" << window.omega_bar_max << " zeta=" << zeta << '\n'
-            << "# columns: q  omega  in_window  Im_chi0\n";
-        constexpr int n_q = 40;
-        constexpr int n_w = 40;
+            << "# columns: q  omega  in_window  Im_chi0\n"
+            << "# grid: n_q=n_omega=400 (Lindhard DISPLAY_MESH_POINTS / t0 2d linspace)\n";
+        // Same node count as plot_lindhard_t0_2d.py (400) and plot_Sqw DISPLAY_MESH_POINTS.
+        constexpr int n_q = 400;
+        constexpr int n_w = 400;
         const double q_max = 1.5 * window.q_bar_max;
         const double w_max = 1.5 * window.omega_bar_max;
         for (int iq = 0; iq <= n_q; ++iq) {
