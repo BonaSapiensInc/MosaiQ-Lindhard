@@ -323,19 +323,33 @@ StaticStructureFactor integrate_static_structure_factor(double q,
                                                         double omega_min,
                                                         double omega_max,
                                                         double omega_step,
-                                                        ResponsePathway pathway) noexcept
+                                                        ResponsePathway pathway,
+                                                        OmegaBoundMode omega_bound) noexcept
 {
     std::vector<double> omega_grid;
     std::vector<double> s_ee;
     std::vector<double> s_ii;
     std::vector<double> s_ei;
 
-    // Calculate the dynamic upper bound based on physical kinematics: omega_max = q^2 + 2q * sqrt(gamma + 36 * tau)
-    // We ensure it does not fall below the baseline static omega_max for small q.
+    // Kinematic continuum ceiling: ω̄_max ≈ q̄² + 2 q̄ √(γ + 36 τ).
     const double dynamic_limit =
         (q * q) + 2.0 * q * std::sqrt(std::max(0.0, plasma.electron.gamma.raw()) +
                                       36.0 * plasma.electron.tau.raw());
-    const double actual_omega_max = std::max(omega_max, dynamic_limit);
+    double actual_omega_max = omega_max;
+    if (omega_bound == OmegaBoundMode::FloorThenKinematic) {
+        // Legacy: omega_max is a floor; expand to kinematic bound when larger.
+        actual_omega_max = std::max(omega_max, dynamic_limit);
+    } else {
+        // Hard ceiling (CLI --omega-cut): do not integrate past omega_max.
+        actual_omega_max = omega_max;
+    }
+    if (!(actual_omega_max >= omega_min) || !(omega_step > 0.0)) {
+        return StaticStructureFactor{
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN(),
+        };
+    }
 
     for (double omega_e = omega_min; omega_e <= actual_omega_max + 0.5 * omega_step;
          omega_e += omega_step) {

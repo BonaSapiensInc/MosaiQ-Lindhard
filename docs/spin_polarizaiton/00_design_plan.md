@@ -1,0 +1,247 @@
+# Spin-polarized extension — design plan (Kim–Moriya)
+
+**Status:** Design only. Not authorized for implementation. Production default stays multi-component Zeta-RPA on the unpolarized electron–ion charge channel.  
+**Baseline:** Working tree of `MosaiQ-Lindhard` at HEAD `ae914d1`, plus the uncommitted static-`S` ω-cut. This note does not retune that baseline.  
+**Parents:** [`../theory.md`](../theory.md) · [`../zeta_rpa_integration.md`](../zeta_rpa_integration.md) · [`../simulator_architecture.md`](../simulator_architecture.md)  
+**Sibling constraint:** `MosaiQ-Keldysh` EO `22_38_24` / `22_38_25` / `22_38_30`. `Sermo Levis` is the name `22_38_30` gives the Keldysh numerical core. There is no Sermo Levis header or magnetic-field API in this tree.  
+**Companion:** [`01_wigner_boundary.md`](01_wigner_boundary.md) records the `MosaiQ-Wigner` external boundary and the stage `0–2` jellium prerequisites. [`02_stage0_spec_card.md`](02_stage0_spec_card.md) records the manuscript comparison, the Stage 0 draft card, and the checks that must fail. This file keeps the Kim–Moriya verdict and the stage `0→5` exit rules. Do not copy those rules into either companion.
+
+---
+
+## 0. Verdict
+
+A Kim–Moriya spin-polarized layer **does not sit on the current production path**.
+
+What can be reused is the single parabolic-band bubble `evaluate_lindhard(q̄, ω̄, τ, γ)`. Everything else in the live stack is a charge-channel object for one unpolarized Fermi surface plus a heavy ion fluid. Using it as a spin theory would lock in four errors:
+
+1. **The bubble is one Fermi surface.** Longitudinal ↑/↓ can become two rescaled calls only after the reduced static limit is frozen. The transverse bubble (exchange splitting `Δ`, occupations `f↑ − f↓`) is not that function. `branch_xi` is `ξ = (ω̄/q̄ ± q̄)/2` for one surface.
+2. **Static limit, sign, and the Re–Im Hilbert relation are not locked.** Stoner `IN(0) = 1` reads Re. Mode-coupling `λ` integrates Im. No test asserts that production Re is the Hilbert transform of production Im. The Appendix D gate (`|ΔRe| ≤ 2`, Im tolerance `4`) passes a factor-of-four Im mismatch and a low-frequency Re sign disagreement.
+3. **Charge-model constants must not enter the spin channel.** `W_ζ` (`α = 0.05`, provisional), Coulomb softening `0.01`, and the static-`S` factor `(3/(2π))·(7/40)` each move a magnetic scale by `O(1)` if they are reused as exchange, transverse interaction, or `⟨m²⟩`.
+4. **This extension does not fill Keldysh’s crystal `(k, q)` or magnetic slot.** Keldysh consumes `mosaiq::lindhard` only as an `η ≡ 0` divided difference. `chi_spin_retarded` on the inspected export paths is a zero matrix. A jellium SCR spectrum is not that object. Crystal momentum transfer stays in Keldysh.
+
+Until item 2 is closed, a spin-polarized “validation” can pass with the wrong Stoner denominator and an inconsistent fluctuation integral.
+
+---
+
+## 1. Where the methodology fits, and where it breaks
+
+### 1.1 Structures
+
+**Moriya SCR** (self-consistent renormalization of spin fluctuations), in the usual weak-itinerant skeleton:
+
+$$
+\chi^{-1}(q,\omega)
+=
+\chi_0^{-1}(q,\omega)
+-
+I
++
+\lambda,
+\qquad
+\langle m^2 \rangle
+\sim
+\int
+\coth\!\left(\frac{\omega}{2T}\right)
+\operatorname{Im}\chi(q,\omega).
+$$
+
+`λ` is fixed by mode–mode coupling so that the mean-square spin matches that integral. The controlled regime is three-dimensional, long-wavelength, low-frequency, small magnetization, and `1 − IN(0)` near zero.
+
+**Kim (D.J. Kim) form.** Same-spin Lindhard bubbles `χ↑`, `χ↓` plus one transverse bubble are assembled into charge, longitudinal spin, and a lattice/ion displacement. The ion enters because an electron density fluctuation pulls the ions. That is a charge coupling, not a spin ladder on the ion.
+
+**Live engine.** Homogeneous 3D electron–ion jellium. One density `n = 3/(4π r_s³)`, one `k_F = (9π/4)^{1/3}/r_s`, one `γ = μ/E_F`. Production response is the charge matrix `{χ_ee, χ_ii, χ_ei}` with
+
+$$
+\varepsilon
+=
+(1 - \chi_e v_{ee})(1 - \chi_i v_{ii})
+-
+\chi_e \chi_i v_{ei}^2,
+$$
+
+and Zeta-RPA replacing `v → W_ζ v` on that charge ladder. Ions use mass `1836.15267343 m_e` and the same `k_F` formula. `v_ee = v_ii = −v_ei = 4π/(q̄² + 0.01²)`.
+
+### 1.2 Contact and gap
+
+| Piece | What actually overlaps | What does not |
+|-------|------------------------|---------------|
+| Dynamical bubble | Real-axis Im and finite `τ` exist, so an SCR integrand is *possible* | Production dresses **charge** Coulomb with `W_ζ`. `I` and `λ` are not `W_ζ` |
+| Plasma gate `Γ ≥ 10` or `r_s ≥ 5` | At `Γ = 0`, `W_ζ = 1` | Plasma `Γ` and Stoner `IN(0)` are different axes. Turning SCR on at the Zeta gate ties a charge local-field switch to magnetic criticality |
+| Longitudinal, small magnetization | Two calls with `q` reduced by each `k_{Fσ}` are a *candidate* | Only if the reduced `q → 0, ω = 0` limit is known in DOS units. It is not. Present DOS is one factor `D = 3n/(2E_F)` |
+| Transverse, finite magnetization | None | One-surface `ξ±` has no `Δ` and no `f↑ − f↓`. No path enforces a Goldstone mode (`q → 0`, `ω = 0`, transverse gap `0`). Longitudinal-only SCR breaks spin rotation |
+| Grid | SCR wants `q̄ ≪ 1`, `ω̄ ≪ 1` | CLI default `q̄ ∈ [0.1, 50]`, dynamic export `ω̄ ≤ 6.5`, static integral `ω̄ ≤ 30`. The Kohn anomaly (`q̄ ∼ 2`) and the high-energy continuum dominate a fluctuation integral over that mesh |
+| Ion | Kim’s ion is a charge displacement driven by electron density | `{ee, ii, ei}` matches that **charge** block only. Putting `I` or `λ` on `ii` or on `v_ei = −v` enhances the ion as if it were a spin species |
+
+A fluctuation integral over the default mesh is not an SCR calculation. `λ` would be set by regions where the long-wavelength mode expansion does not hold.
+
+---
+
+## 2. Collisions with the current conventions
+
+### 2.1 Three real/imaginary prefactors
+
+Production code, not the Appendix test:
+
+| Object | Factor in code | Role in a spin layer |
+|--------|----------------|----------------------|
+| `imaginary_lindhard` | `−(π/q)(soft_n − soft_p)` | Integrand of Moriya `λ` |
+| `real_lindhard_kk` (production Re) | `(π τ)/(4q)` times the CPV sum. Cold path: analytic piece `/ (4q)` plus residual `π/(4q)` | Static value read by the Stoner denominator |
+| `evaluate_gv_real_lindhard` | `(sum · h) / (−q)` | Third real part. `test_lindhard` does **not** require equality with KK; both must be finite, negative, and absolutely `< 10` at one reference point |
+
+No test asserts `real_lindhard_kk = Hilbert(imaginary_lindhard)`.
+
+Saved grid `simulator/output/output_t0_limit.dat` (`q̄ = 1`, `τ = 10^{-4}`, `γ = 1`, `ω̄ = 0.05…2.5`, 50 points):
+
+| Comparison | Value on that grid | What the test allows |
+|------------|--------------------|----------------------|
+| Engine Im vs the engine’s own `τ → 0` formula (same `π/q` family) | max `2.18×10^{-4}` at `ω̄ = 1` | `5×10^{-4}` |
+| Engine Im / Appendix D Im (`π/(4q)`) | `3.9997…4.0000` | absolute error `≤ 4` |
+| Engine Re vs the test’s Appendix D Re | max finite error `1.411` at `ω̄ = 0.05` (engine `≈ −0.922`, Appendix expression `≈ +0.489`) | absolute error `≤ 2` |
+| Appendix Re at `ω̄ = q̄ = 1` | NaN. `std::max` drops NaN, so the particle-hole edge is not in the max | gate stays open |
+
+Consequences:
+
+- A literature check written against the Appendix `π/(4q)` formula can pass while `λ` is integrating a spectrum four times larger.
+- Stoner `IN(0) = 1` is fixed by static Re. A factor-of-four uncertainty in the reduced static limit moves the critical exchange by that factor.
+- If Re and Im are not a Hilbert pair, `I` and `λ` are not two parts of one susceptibility.
+- The Appendix gate is not a spin oracle. `std::max` also discards the NaN at `ω̄ = 1`.
+
+### 2.2 Sign: screening versus Stoner enhancement
+
+Low-frequency engine Re on that grid is negative, which is the density-response sign (`χ < 0`, charge dielectric `ε = 1 − vχ` screens when `v > 0`).
+
+The magnetic-convention Stoner formula `χ / (1 − I χ)` with `I > 0` and `χ > 0` enhances as `Iχ → 1`. Inserting the engine bubble unchanged yields
+
+$$
+1 - I\chi_{\text{engine}} = 1 + |I\chi|,
+$$
+
+so the response **shrinks**. That is charge screening, not spin enhancement. Enhancement in the density-response convention requires the opposite sign on the spin-channel interaction. That sign dictionary is not in the code. Because the Appendix gate also accepts a positive Re, a comparison to Kim’s tables can pass on the wrong denominator.
+
+### 2.3 `g_s` is applied in two layers
+
+- The Lindhard kernel has no `g_s` argument.
+- Unpolarized degeneracy is inside `D(E_F) = 3n / (2 E_F)`.
+- Keldysh `BlochAeDualResAePi4Options::spin_degeneracy` defaults to `2` and is applied **outside** `lindhard_static_divided_difference`. The header forbids a second Baym factor of 2.
+- `spin_polarized = 0` in the Keldysh checkpoint means `n_spin = 2` in the collision/coherent steppers. There is no matching switch in Lindhard.
+
+A spin extension that calls the kernel per spin, multiplies by `D_σ`, and then inherits `Π₄`’s factor `2` doubles longitudinal and transverse blocks together. `⟨m²⟩` and any temperature scale tied to it move with that factor. Ownership has to be one line: whether the kernel is per spin, whether DOS is the sum, and whether `Π₄`’s `×2` applies only to charge assembly.
+
+### 2.4 One `(n, k_F, γ)` and the `{ee, ii, ei}` matrix
+
+`k_F = (9π/4)^{1/3}/r_s` is one unpolarized surface. A polarized state needs
+
+$$
+k_{F\sigma} = (6\pi^2 n_\sigma)^{1/3}, \qquad \gamma_\sigma = \mu_\sigma / E_{F\sigma},
+$$
+
+with `n↑ + n↓ = n`. Reusing `fermi_wavevector_from_rs` inside a spin block freezes the majority surface at the unpolarized `k_F`.
+
+The production matrix is species `{ee, ii, ei}`, not spin. Relabeling it as ↑/↓ turns the ion into a spin species. Transverse spin must not see `coulomb_potentials_rational`. Longitudinal Kim coupling may see Coulomb, but only the charge block, and only after softening is treated as a charge regulator rather than an exchange.
+
+### 2.5 Jellium constants, if leaked into spin
+
+| Constant | Locked meaning | Distortion on a spin channel |
+|----------|----------------|------------------------------|
+| `W_ζ = f ζ(1+f)`, `f = 0.05 Γ / (1 + r_s^{-1} τ)`, marked provisional in `Constants.hpp` | Charge-ladder weight. `Γ → 0` gives `W_ζ = 1` | At `τ → 0`, `Γ = 10`: `f = 0.5`, `ζ(1.5) ≈ 2.612`, `W_ζ ≈ 1.31`. Multiplying `I` by this shifts the distance to criticality by about 30%. `α = 0.05` is not a magnetic fit |
+| `v = 4π / (q̄² + 0.01²)`, `v_ei = −v` | Softened charge interaction | Transverse spin should see contact `I` only. Softening cuts the `q → 0` charge pole at `0.01 k_F` and, if routed into the transverse block, puts a long-range charge pole on a contact channel |
+| Static `S` factor `(3/(2π)) · (7/40)` | Comment in `StructureFactor.cpp`: `3/(2π)` maps the ideal `∫ −Im χ̃ → 2π/3` to 1; `7/40` calibrates the present charge matrix | Using it on the SCR integral multiplies spectral weight by `7/40` relative to that ideal-gas map, i.e. lowers it by `40/7 ≈ 5.7`. The factor was set so charge `S(q → ∞) → 1`, not so that `⟨m²⟩` matches a local-moment sum rule |
+
+`select_response_pathway` may switch on `r_s ≥ 5` even when `W_ζ = 1`. Pathway selection and magnetic criticality must stay separate switches.
+
+---
+
+## 3. Module boundary
+
+### 3.1 Do not widen `evaluate_lindhard`
+
+Adding a spin index, `I`, or `λ` to `evaluate_lindhard` pulls the charge sum rules, the Zeta regression, and the Keldysh `η ≡ 0` bridge onto one signature. The transverse bubble still does not fit that signature, so the kernel grows while the transverse channel remains outside it.
+
+**Rule.** The scalar bubble stays the audited one-surface kernel. Spin algebra and the fluctuation integral live in a layer above it. That layer does not call `evaluate_zeta_rpa_matrix`, `coulomb_potentials_rational`, or `reduced_lindhard_static_normalization`.
+
+The public ODR bridge stays `mosaiq::lindhard`:
+
+- `fermi_dirac_stratonovich`
+- `lindhard_static_divided_difference` (`η ≡ 0`; returns `0` when `kT ≤ 0`, which is **not** the jellium kernel’s `τ = 0` step)
+- `sinc_hilbert_transform` (standalone; Keldysh does not run it inside the static `Π₄` GEMM)
+
+Keldysh `η > 0` uses its own Fermi–Dirac clip (`|x| > 40`) and a Lorentzian. It does not call the bridge. A spin design must not silently change the `η ≡ 0` divided difference.
+
+### 3.2 Keldysh / Sermo Levis contract
+
+There is nothing to link under the name Sermo Levis except the Keldysh numerical core named in `22_38_30`. The contract to write down, not to implement in this note:
+
+| Keldysh object | Boundary |
+|----------------|----------|
+| `spin_polarized` (`0` ⇒ unpolarized, `n_spin = 2`) | Lindhard has no such flag. A future spin layer must not infer polarization from this integer until stage 1 names the owner of `g_s` |
+| `spin_degeneracy = 2` on `Π₄` | Applied once, outside the bridge, for the charge/pair weight the assembler owns. Spin blocks do not inherit it |
+| `η = 0` divided difference | Unpolarized pair weight in Hartree. Not a carrier of `I`, `λ`, or `q̄` |
+| `chi_spin_retarded` | Zero matrix on the inspected HDF5 export paths. Do not fill it with jellium SCR. Units there are Hartree and fractional `(k, q)`, not `q̄ = \|q\|/k_F` |
+| Crystal `(k, k−q)` and reciprocal `G` | Remain in Keldysh. `22_38_24` already forbids replacing `accumulate_channel_pi4` by `evaluate_lindhard` |
+
+---
+
+## 4. Stages `0 → 5`
+
+Each stage is blocked on the previous one. None of them is the production default. Zeta-RPA, PolyLog-RPA, and the electron–ion charge matrix stay on their present pathway.
+
+### Stage 0 — Lock the unpolarized charge bubble
+
+**Do.** One statement, checked by a test that can fail, of:
+
+- reduced `Re χ̃(q → 0, ω = 0)` and its sign,
+- the Im prefactor (`π/q` versus `π/(4q)`),
+- whether production `real_lindhard_kk` matches the Hilbert transform of `imaginary_lindhard` to a stated tolerance.
+
+**Do not.** Treat Appendix tolerances `2.0` and `4.0` as that lock. Do not change the sign of `lindhard_static_divided_difference`. Do not add spin arguments to `evaluate_lindhard`.
+
+**Exit.** A single convention card: density-response sign, DOS restoration, and Re–Im pair. Later stages cite that card and no other prefactor. The draft of that card, the manuscript factor of four, and the checks that must fail are in [`02_stage0_spec_card.md`](02_stage0_spec_card.md). They are not restated here. Giuliani and Vignale remains a cited reference and is not the standard for the card.
+
+### Stage 1 — One owner for `g_s`
+
+**Do.** Write the ownership in one place: kernel per spin or spin-summed; DOS carries the sum or the per-spin piece; Keldysh `spin_degeneracy = 2` applies only to the charge assembly that already documents it.
+
+**Do not.** Let each new spin block default to `×2`.
+
+**Exit.** Unpolarized charge `Π₄` and the Lindhard DOS factor reproduce the stage-0 bubble with `g_s` counted once. A regression that doubles `g_s` must fail.
+
+### Stage 2 — Longitudinal calls only, above the kernel
+
+**Do.** A type above the kernel holding `(n_σ, k_{Fσ}, E_{Fσ}, τ_σ, γ_σ)` with `k_{Fσ} = (6π² n_σ)^{1/3}`. Same-spin longitudinal response is two calls to the existing scalar, each reduced by its own Fermi surface. Unpolarized `n↑ = n↓ = n/2` must recover the stage-0 convention.
+
+**Do not.** Call `evaluate_zeta_rpa_matrix`. Do not use `coulomb_potentials_rational`. Do not multiply by `(3/(2π))·(7/40)`. Do not reuse `fermi_wavevector_from_rs` as `k_{Fσ}`.
+
+**Exit.** Numerical match to stage 0 in the unpolarized limit, and `n↑ + n↓ = n`. Failure here stops the design. Transverse physics is still absent, so this stage is not a polarized magnet.
+
+### Stage 3 — Transverse bubble as a new function
+
+**Do.** A separate kernel in absolute energy units: exchange splitting `Δ`, occupations `f↑ − f↓`, two Fermi momenta. Test, at finite magnetization, that the transverse static gap vanishes as `q → 0` (Goldstone), independent of the charge sum-rule tests.
+
+**Do not.** Shift `ξ±` by `Δ` and call it transverse. Do not route the transverse block through the `{ee, ii, ei}` matrix.
+
+**Exit.** Goldstone gap consistent with zero inside a stated `q` window, and a nonzero gap when the test deliberately breaks the transverse interaction. Longitudinal stage 2 remains unchanged.
+
+### Stage 4 — Stoner denominator on the spin channel only
+
+**Do.** A spin-channel factor whose `I = 0` limit returns stage 2 (longitudinal) and stage 3 (transverse). Choose the sign so that, in the stage-0 density-response convention, `I` approaching criticality **enhances** the spin response. Ions stay on the charge interaction. `W_ζ` is not a model for `I`.
+
+**Do not.** Dress `v_ii` or `v_ei` with `I`. Do not enable this denominator from `is_strong_coupling` or `--pathway zeta-rpa`.
+
+**Exit.** `I = 0` matches stages 2–3. A known subcritical `I` enhances; the denominator zero is not reachable by flipping the engine’s negative bubble into the positive-`χ` formula by accident.
+
+### Stage 5 — SCR `λ`, off by default, after the rest
+
+**Do.** Mode-coupling `λ` only after stages 0–4. Integrate Im **without** the `7/40` factor. Domain `q̄ ≤ O(1)`, small magnetization, cutoff `q_c` is an explicit argument. Keep the integrator out of `evaluate_rpa_response`.
+
+**Do not.** Make `λ` the CLI default. Do not write jellium SCR into `chi_spin_retarded`. Do not move crystal `(k, q)` into this repository. Do not integrate the default mesh out to `q̄ = 50` or `ω̄ = 30` and call the result Moriya.
+
+**Exit.** `λ = 0` matches stage 4. A documented small-`q` window changes `⟨m²⟩` in the direction the mode-coupling equation requires, with the cutoff visible in the output. Any run outside that window is labeled outside SCR control.
+
+---
+
+## 5. What this note does not authorize
+
+- Editing `evaluate_lindhard`, `RPA.cpp`, `ZetaRPA.cpp`, or `CausalPrimitives.cpp` in the name of spin.
+- Retuning `α = 0.05`, Coulomb softening `0.01`, or `7/40` so that a spin sum rule looks closed.
+- Claiming PHYSICS PASS, a Keldysh transfer of arbitrary `(k, q)`, or a magnetic-field coupling. Those are outside this design even after stage 5.
+- Treating Sermo Levis as a second code module. The boundary is the Keldysh numerical core listed in §3.2.

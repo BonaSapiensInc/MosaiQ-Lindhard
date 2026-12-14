@@ -110,6 +110,22 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..
 )
 
+add_executable(test_stage0_card test_stage0_card.cpp)
+
+target_link_libraries(test_stage0_card PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_stage0_card PRIVATE -UNDEBUG)
+
+add_test(NAME Stage0CardTest COMMAND test_stage0_card)
+
+add_executable(test_omega_cut test_omega_cut.cpp)
+
+target_link_libraries(test_omega_cut PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_omega_cut PRIVATE -UNDEBUG)
+
+add_test(NAME OmegaCutTest COMMAND test_omega_cut)
+
 add_executable(sweep_lindhard_rs_t sweep_lindhard_rs_t.cpp)
 
 target_link_libraries(sweep_lindhard_rs_t PRIVATE mosaiq::mosaiq)

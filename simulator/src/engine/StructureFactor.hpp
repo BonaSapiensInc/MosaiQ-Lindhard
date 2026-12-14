@@ -119,13 +119,22 @@ struct StaticStructureFactor {
     const PlasmaContext& plasma,
     ResponsePathway pathway = ResponsePathway::ZetaRPA) noexcept;
 
+/// How \p omega_max is interpreted by integrate_static_structure_factor.
+enum class OmegaBoundMode {
+    /// Legacy: integrate at least to max(omega_max, kinematic ω̄_max(q)).
+    FloorThenKinematic,
+    /// Hard ceiling: integrate only up to omega_max (truncation / ω̄_cut).
+    HardCeiling,
+};
+
 [[nodiscard]] StaticStructureFactor integrate_static_structure_factor(
     double q,
     const PlasmaContext& plasma,
     double omega_min,
     double omega_max,
     double omega_step,
-    ResponsePathway pathway = ResponsePathway::ZetaRPA) noexcept;
+    ResponsePathway pathway = ResponsePathway::ZetaRPA,
+    OmegaBoundMode omega_bound = OmegaBoundMode::FloorThenKinematic) noexcept;
 
 /// Kinematic $\bar{\omega}$ upper bound for the wide-range dynamic structure-factor mesh.
 [[nodiscard]] double dynamic_structure_factor_omega_max(double q,

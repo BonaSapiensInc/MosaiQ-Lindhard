@@ -77,9 +77,12 @@ inline constexpr const char* zeta_dispersion_filename = "output_zeta_rpa_dispers
 void print_usage(const char* program)
 {
     std::cerr << "Usage:\n"
-              << "  " << program << " [--pathway NAME] [--gamma GAMMA] [--scalar-diagnostic] "
+              << "  " << program
+              << " [--pathway NAME] [--gamma GAMMA] [--omega-cut W] [--scalar-diagnostic] "
                  "<r_s> <T_kelvin>\n"
-              << "  " << program << " [--pathway NAME] --gamma-sweep <r_s> <gamma_1>,<gamma_2>,...\n"
+              << "  " << program
+              << " [--pathway NAME] [--omega-cut W] [--omega-step D] [--q-max Q] "
+                 "--gamma-sweep <r_s> <gamma_1>,<gamma_2>,...\n"
               << "\n"
               << "  r_s       Wigner-Seitz radius in Bohr radii (e.g. 1.0)\n"
               << "  T_kelvin  temperature in kelvin (e.g. 10000.0)\n"
@@ -87,6 +90,13 @@ void print_usage(const char* program)
               << "            (default: zeta-rpa — multi-component manuscript pipeline)\n"
               << "            polylog-rpa is scalar Pathway A (requires --scalar-diagnostic)\n"
               << "  --gamma   plasma coupling Gamma for optional scalar diagnostic export\n"
+              << "  --omega-cut / --omega-bar-cut  hard upper bound on ω̄ integration / export\n"
+              << "            (>= 0, finite). Default: legacy kinematic/floor behavior for\n"
+              << "            static S(q); dynamic S(q,ω) export ceiling "
+              << structure_factor_export_omega_max << ".\n"
+              << "  --omega-step  ω̄ step for static S(q) gamma-sweep (default "
+              << static_omega_step << ")\n"
+              << "  --q-max   upper q̄ for gamma-sweep grid (default " << default_q_max << ")\n"
               << "  --scalar-diagnostic  write scalar Zeta/PolyLog-RPA grids (opt-in; does not "
                  "replace S(q,ω))\n"
               << "  gamma     plasma coupling parameter Gamma (Eq. plasma-coupling-parameter-Hartree)\n";
@@ -238,7 +248,10 @@ void write_run_header(std::ostream& out,
     return rows_written;
 }
 
-int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
+int run_standard_mode(double rs,
+                      double T_kelvin,
+                      ResponsePathway pathway,
+                      std::optional<double> omega_cut)
 {
     PlasmaContext plasma{};
     if (!build_plasma_context(rs, T_kelvin, plasma)) {
@@ -253,6 +266,11 @@ int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
         .tau = plasma.electron.tau.raw(),
     };
     print_pathway_header(pathway, is_strong_coupling(regime));
+    const double export_omega_max =
+        omega_cut.value_or(structure_factor_export_omega_max);
+    if (omega_cut) {
+        std::cerr << "omega_cut (hard export ceiling): " << export_omega_max << '\n';
+    }
 
     const std::filesystem::path output_dir{output_directory};
     std::error_code ec;
@@ -289,6 +307,13 @@ int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
     structure_factor_output << "# ResponsePathway = " << pathway_label(pathway) << '\n';
     structure_factor_output << "# Gamma_plasma = " << std::scientific << std::setprecision(12)
                              << gamma_plasma << '\n';
+    structure_factor_output << "# omega_export_max = " << export_omega_max;
+    if (omega_cut) {
+        structure_factor_output << " (from --omega-cut)";
+    } else {
+        structure_factor_output << " (default)";
+    }
+    structure_factor_output << '\n';
     write_run_header(structure_factor_output, rs, T_kelvin, plasma);
     write_run_header(lindhard_base_output, rs, T_kelvin, plasma);
     structure_factor_output << "# omega column: electron reduced units [E_F/e/hbar]\n";
@@ -311,8 +336,8 @@ int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
         grid_node_count(default_q_min, dynamic_sq_q_max, default_q_step);
     const std::size_t total_omega =
         grid_node_count(default_omega_min, default_omega_max, default_omega_step);
-    const std::size_t structure_factor_omega_nodes = grid_node_count(
-        default_omega_min, structure_factor_export_omega_max, default_omega_step);
+    const std::size_t structure_factor_omega_nodes =
+        grid_node_count(default_omega_min, export_omega_max, default_omega_step);
 
     std::cerr << "Tracing plasmon dispersion over " << total_q << " q points...\n";
     const std::size_t dispersion_roots =
@@ -334,7 +359,7 @@ int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
     for (double q = default_q_min; q <= dynamic_sq_q_max + 0.5 * default_q_step;
          q += default_q_step) {
         for (double omega_e = default_omega_min;
-             omega_e <= structure_factor_export_omega_max + 0.5 * default_omega_step;
+             omega_e <= export_omega_max + 0.5 * default_omega_step;
              omega_e += default_omega_step) {
             const double omega_i = omega_e * plasma.electron.E_F / plasma.ion.E_F;
             const ZetaRpaMatrixResult<> rpa =
@@ -382,9 +407,16 @@ int run_standard_mode(double rs, double T_kelvin, ResponsePathway pathway)
     return EXIT_SUCCESS;
 }
 
+struct GammaSweepGridOptions {
+    std::optional<double> omega_cut{};  ///< hard ω̄ ceiling when set
+    double omega_step{static_omega_step};
+    double q_max{default_q_max};
+};
+
 int run_gamma_sweep_mode(double rs,
                          const std::vector<double>& gammas,
-                         ResponsePathway pathway)
+                         ResponsePathway pathway,
+                         const GammaSweepGridOptions& grid = {})
 {
     const std::filesystem::path output_dir{output_directory};
     std::error_code ec;
@@ -402,11 +434,27 @@ int run_gamma_sweep_mode(double rs,
         return EXIT_FAILURE;
     }
 
+    const bool hard_cut = grid.omega_cut.has_value();
+    const double omega_max_arg =
+        hard_cut ? *grid.omega_cut : static_omega_max;
+    const OmegaBoundMode bound_mode =
+        hard_cut ? OmegaBoundMode::HardCeiling : OmegaBoundMode::FloorThenKinematic;
+    const double omega_step = grid.omega_step;
+    const double q_max = grid.q_max;
+
     output << "# MosaiQ-Lindhard CLI — static structure factor gamma sweep\n";
     output << "# ResponsePathway = " << pathway_label(pathway) << '\n';
-    output << "# S(q) = integral S(q, omega) d omega_bar over ["
-           << static_omega_min << ", Dynamic Bound] step "
-           << static_omega_step << '\n';
+    if (hard_cut) {
+        output << "# S(q) = integral S(q, omega) d omega_bar over ["
+               << static_omega_min << ", " << omega_max_arg
+               << "] (hard --omega-cut) step " << omega_step << '\n';
+        output << "# omega_cut = " << std::setprecision(12) << omega_max_arg << '\n';
+    } else {
+        output << "# S(q) = integral S(q, omega) d omega_bar over ["
+               << static_omega_min << ", max(" << static_omega_max
+               << ", kinematic ω̄_max)] step " << omega_step << '\n';
+    }
+    output << "# q_max = " << q_max << '\n';
     output << std::scientific << std::setprecision(12);
 
     std::size_t blocks_written = 0;
@@ -425,20 +473,25 @@ int run_gamma_sweep_mode(double rs,
 
         std::cerr << "Integrating static structure factors for Gamma = " << gamma
                   << " (T = " << T_kelvin << " K)...\n";
+        if (hard_cut) {
+            std::cerr << "  omega_cut (hard ceiling) = " << omega_max_arg
+                      << ", omega_step = " << omega_step << ", q_max = " << q_max << '\n';
+        }
 
         std::size_t rows_written = 0;
-        for (double q = default_q_min; q <= default_q_max + 0.5 * default_q_step;
+        for (double q = default_q_min; q <= q_max + 0.5 * default_q_step;
              q += default_q_step) {
             std::cout << "\r  [Progress] Calculating q_bar = " << std::fixed << std::setprecision(2)
-                      << q << " / " << default_q_max << " ... " << std::flush;
+                      << q << " / " << q_max << " ... " << std::flush;
 
             const StaticStructureFactor static_sq = integrate_static_structure_factor(
                 q,
                 plasma,
                 static_omega_min,
-                static_omega_max,
-                static_omega_step,
-                pathway);
+                omega_max_arg,
+                omega_step,
+                pathway,
+                bound_mode);
 
             if (!std::isfinite(static_sq.S_ee) || !std::isfinite(static_sq.S_ii) ||
                 !std::isfinite(static_sq.S_ei)) {
@@ -710,8 +763,22 @@ struct CliOptions {
     bool pathway_explicit{false};
     bool scalar_diagnostic{false};
     std::optional<double> gamma_plasma{};
+    std::optional<double> omega_cut{};
+    std::optional<double> omega_step{};
+    std::optional<double> q_max{};
     std::vector<std::string_view> positionals{};
 };
+
+[[nodiscard]] bool parse_nonneg_finite(const char* token, double* out) noexcept
+{
+    char* end = nullptr;
+    const double v = std::strtod(token, &end);
+    if (end == token || *end != '\0' || !std::isfinite(v) || v < 0.0) {
+        return false;
+    }
+    *out = v;
+    return true;
+}
 
 [[nodiscard]] std::optional<CliOptions> parse_cli(int argc, char* argv[])
 {
@@ -740,6 +807,39 @@ struct CliOptions {
                 return std::nullopt;
             }
             opts.gamma_plasma = g;
+            continue;
+        }
+        if (arg == "--omega-cut" || arg == "--omega-bar-cut") {
+            if (i + 1 >= argc) {
+                return std::nullopt;
+            }
+            double w = 0.0;
+            if (!parse_nonneg_finite(argv[++i], &w)) {
+                return std::nullopt;
+            }
+            opts.omega_cut = w;
+            continue;
+        }
+        if (arg == "--omega-step") {
+            if (i + 1 >= argc) {
+                return std::nullopt;
+            }
+            double step = 0.0;
+            if (!parse_nonneg_finite(argv[++i], &step) || !(step > 0.0)) {
+                return std::nullopt;
+            }
+            opts.omega_step = step;
+            continue;
+        }
+        if (arg == "--q-max") {
+            if (i + 1 >= argc) {
+                return std::nullopt;
+            }
+            double qmax = 0.0;
+            if (!parse_nonneg_finite(argv[++i], &qmax) || !(qmax > 0.0)) {
+                return std::nullopt;
+            }
+            opts.q_max = qmax;
             continue;
         }
         if (arg == "--scalar-diagnostic") {
@@ -797,7 +897,15 @@ int main(int argc, char* argv[])
         }
         std::cerr << "ResponsePathway: " << pathway_label(parsed->pathway)
                   << " (gamma-sweep static S(q))\n";
-        return run_gamma_sweep_mode(rs, *gammas, parsed->pathway);
+        GammaSweepGridOptions grid;
+        grid.omega_cut = parsed->omega_cut;
+        if (parsed->omega_step) {
+            grid.omega_step = *parsed->omega_step;
+        }
+        if (parsed->q_max) {
+            grid.q_max = *parsed->q_max;
+        }
+        return run_gamma_sweep_mode(rs, *gammas, parsed->pathway, grid);
     }
 
     if (parsed->positionals.size() != 2) {
@@ -841,5 +949,5 @@ int main(int argc, char* argv[])
         return EXIT_FAILURE;
     }
 
-    return run_standard_mode(rs, T_kelvin, parsed->pathway);
+    return run_standard_mode(rs, T_kelvin, parsed->pathway, parsed->omega_cut);
 }
