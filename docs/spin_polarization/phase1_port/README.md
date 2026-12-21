@@ -26,6 +26,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | T1 external contract packet draft | [`t1_external_contract_packet_draft.md`](t1_external_contract_packet_draft.md) |
 | T1 `jsonl_manifest_v1` dry validation note | [`t1_jsonl_manifest_v1_validation_note.md`](t1_jsonl_manifest_v1_validation_note.md) |
 | T2 spin/channel ownership audit note | [`t2_spin_channel_ownership_note.md`](t2_spin_channel_ownership_note.md) |
+| Remaining gates and pre-implementation checklist | [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -94,6 +95,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 9. [`t1_external_contract_packet_draft.md`](t1_external_contract_packet_draft.md) — T1 external contract packet draft. `DRAFT_AWAITING_AUTH`. AUTH-K1 / AUTH-K3 / AUTH-K11 OPEN. `physics_sc_claimed=false`
 10. [`t1_jsonl_manifest_v1_validation_note.md`](t1_jsonl_manifest_v1_validation_note.md) — T1 `jsonl_manifest_v1` dry validation. 62/62 PASS. AUTH-K11 OPEN. `physics_sc_claimed=false`
 11. [`t2_spin_channel_ownership_note.md`](t2_spin_channel_ownership_note.md) — T2 spin/channel ownership audit. AUTH-K4 / AUTH-K5 / AUTH-K7 OPEN. `physics_sc_claimed=false`
+12. [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) — Remaining OPEN gates AUTH-K6 / K8 / K9 / K10 / K12 and the S1–S8 pre-implementation lock checklist. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -111,3 +113,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The T1 packet is a draft. It does not issue AUTH-K1, AUTH-K3, or AUTH-K11.
 - The T1 `jsonl_manifest_v1` dry validation is not a live AUTH-K11 exchange.
 - The T2 note is a read-only audit. It does not close AUTH-K4, AUTH-K5, or AUTH-K7, and it does not authorize `src/` or `tests/` edits.
+- The remaining-gates checklist does not close AUTH-K6, AUTH-K8, AUTH-K9, AUTH-K10, or AUTH-K12, and it does not authorize S1–S8 code work or SC closure.
