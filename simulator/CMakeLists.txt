@@ -107,6 +107,8 @@ if(MOSAIQ_LINDHARD_BUILD_PHASE1)
         src/lindhard/phase1/phase1_header_smoke.cpp
         src/lindhard/phase1/SpinChannelMap.cpp
         src/lindhard/phase1/InteractionSmoke.cpp
+        src/lindhard/phase1/KkPrecision.cpp
+        src/lindhard/phase1/KkLadderAudit.cpp
     )
     add_library(mosaiq::lindhard_phase1 ALIAS mosaiq_lindhard_phase1)
     target_compile_features(mosaiq_lindhard_phase1 PUBLIC cxx_std_20)

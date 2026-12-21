@@ -44,8 +44,8 @@ inline constexpr std::uint32_t unpacked_flag_sign_flip_on_downcast = 1u << 4;
 /// limbs[0] = LSB, limbs[3] = MSB. Little-endian limb index, host-endian free.
 struct UnpackedFP256 {
     std::uint64_t limbs[4]{0, 0, 0, 0};
-    /// Unbiased power-of-two exponent. M1 name exp_bias; ladder doc also calls this exp2.
-    std::int32_t exp_bias{0};
+    /// Unbiased power-of-two exponent. Document name: exp2.
+    std::int32_t exp2{0};
     std::uint8_t sign{0};  ///< 0 = +, 1 = −
     UnpackedKlass klass{UnpackedKlass::Zero};
     std::uint32_t flags{0};
@@ -59,7 +59,7 @@ struct UnpackedFP256 {
 /// binary128 working representation uses the same limb convention, width 2.
 struct UnpackedFP128 {
     std::uint64_t limbs[2]{0, 0};
-    std::int32_t exp_bias{0};
+    std::int32_t exp2{0};
     std::uint8_t sign{0};
     UnpackedKlass klass{UnpackedKlass::Zero};
     std::uint32_t flags{0};
@@ -83,6 +83,21 @@ struct DowncastAudit {
     bool inexact{false};
 };
 
+enum class PrecisionHoldReason {
+    None,
+    Overflow,
+    Underflow,
+    SignFlip,
+    Fallback,
+    NonFinite,
+    AutoPromote,
+};
+
+struct PrecisionHold {
+    bool held{false};
+    PrecisionHoldReason reason{PrecisionHoldReason::None};
+};
+
 [[nodiscard]] inline constexpr bool production_rung_is_fp64(
     PrecisionRung rung) noexcept
 {
@@ -97,13 +112,20 @@ inline void require_no_auto_promote(const PrecisionRequest& request)
     }
 }
 
+inline void attempt_kk_auto_promote(const PrecisionRequest& request)
+{
+    require_no_auto_promote(request);
+    throw std::logic_error(
+        "Phase 1 KK auto-promote is unreachable while allow_promote=false");
+}
+
 /// 80-bit extended long double is not binary128.
 [[nodiscard]] inline constexpr bool long_double_is_binary128() noexcept
 {
     return std::numeric_limits<long double>::digits == 113;
 }
 
-/// Skeleton downcast: records hazards; does not invent a packed IEEE decode.
+/// Flag-only downcast fence used by the M1 header smoke.
 [[nodiscard]] inline DowncastAudit audit_downcast_fp256_to_fp64(
     const UnpackedFP256& value,
     double candidate) noexcept
@@ -126,7 +148,40 @@ inline void require_no_auto_promote(const PrecisionRequest& request)
     return audit;
 }
 
+[[nodiscard]] inline PrecisionHold precision_hold_from_audit(
+    const DowncastAudit& audit) noexcept
+{
+    PrecisionHold hold;
+    if (audit.overflow) {
+        hold.held = true;
+        hold.reason = PrecisionHoldReason::Overflow;
+    } else if (audit.underflow) {
+        hold.held = true;
+        hold.reason = PrecisionHoldReason::Underflow;
+    } else if (audit.sign_flip) {
+        hold.held = true;
+        hold.reason = PrecisionHoldReason::SignFlip;
+    } else if (audit.fallback_flag) {
+        hold.held = true;
+        hold.reason = PrecisionHoldReason::Fallback;
+    } else if (audit.audit_only) {
+        hold.held = true;
+        hold.reason = PrecisionHoldReason::NonFinite;
+    }
+    return hold;
+}
+
+/// A fallback_flag=1 value is not inserted into the next Hedin G.
+inline void forbid_fallback_feed_into_g(const DowncastAudit& audit)
+{
+    if (audit.fallback_flag || audit.audit_only) {
+        throw std::runtime_error(
+            "PRECISION_HOLD: fallback_flag/audit_only must not feed G");
+    }
+}
+
 static_assert(sizeof(UnpackedFP256::limbs) == 32);
+static_assert(sizeof(UnpackedFP128::limbs) == 16);
 static_assert(allow_promote_default == false);
 static_assert(std::numeric_limits<double>::digits == 53);
 

@@ -23,3 +23,7 @@ mosaiq_lindhard_add_phase1_test(
     test_phase1_interaction_on
     test_phase1_interaction_on.cpp
     Phase1InteractionOnSmoke)
+mosaiq_lindhard_add_phase1_test(
+    test_phase1_kk_precision_ladder
+    test_phase1_kk_precision_ladder.cpp
+    Phase1KkPrecisionLadder)

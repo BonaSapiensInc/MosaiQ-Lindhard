@@ -12,6 +12,8 @@
 #include "mosaiq/lindhard/phase1/FeJelliumState.hpp"
 #include "mosaiq/lindhard/phase1/HedinKernelView.hpp"
 #include "mosaiq/lindhard/phase1/KbeBoundary.hpp"
+#include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
+#include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/Phase1Guards.hpp"
 #include "mosaiq/lindhard/phase1/PrecisionRung.hpp"
 #include "mosaiq/lindhard/phase1/TriadSpan.hpp"
