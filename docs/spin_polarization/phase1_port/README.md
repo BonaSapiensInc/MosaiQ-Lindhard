@@ -24,7 +24,6 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Q-μ1–Q-μ7 `ω≈μ` pre-block record | [`q_mu_preblock_record.md`](q_mu_preblock_record.md) |
 | M3 Hedin / Parquet continuum smoke record | [`m3_hedin_parquet_smoke_record.md`](m3_hedin_parquet_smoke_record.md) |
 | T1 external contract packet draft | [`t1_external_contract_packet_draft.md`](t1_external_contract_packet_draft.md) |
-| T1 external contract approval packet (pending sign-off) | [`t1_external_contract_approval_packet.md`](t1_external_contract_approval_packet.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -91,7 +90,6 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 7. [`q_mu_preblock_record.md`](q_mu_preblock_record.md) — measured Q-μ1–Q-μ7 pre-block and the M2 `fp_slope_128_256` audit. `physics_sc_claimed=false`
 8. [`m3_hedin_parquet_smoke_record.md`](m3_hedin_parquet_smoke_record.md) — M3 Hedin / Parquet continuum smokes. `physics_sc_claimed=false`
 9. [`t1_external_contract_packet_draft.md`](t1_external_contract_packet_draft.md) — T1 external contract packet draft. `DRAFT_AWAITING_AUTH`. AUTH-K1 / AUTH-K3 / AUTH-K11 OPEN. `physics_sc_claimed=false`
-10. [`t1_external_contract_approval_packet.md`](t1_external_contract_approval_packet.md) — T1 approval packet `T1-EXT-CONTRACT-AUTH-001`. `PENDING_SIGN_OFF`. AUTH-K1 / AUTH-K3 / AUTH-K11 OPEN. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -106,5 +104,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - No 676 Outer port. No `quarkyon`. No Wigner–Moyal. No `norb==8`.
 - No edits to Keldysh files, history, baselines, or the sealed Dual-Res artifact.
 - This document set alone does not open `src/` / `tests/` / CMake.
-- The T1 draft packet does not issue AUTH-K1, AUTH-K3, or AUTH-K11.
-- The T1 approval packet is pending sign-off. Placeholder approver and run-id fields are not AUTH.
+- The T1 packet is a draft. It does not issue AUTH-K1, AUTH-K3, or AUTH-K11.
