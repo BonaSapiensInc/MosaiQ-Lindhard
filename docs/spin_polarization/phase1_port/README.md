@@ -59,6 +59,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | T1 boundary close record | [`t1_boundary_close_record.md`](t1_boundary_close_record.md) |
 | T1 AUTH-K3 ingest review request | [`t1_k3_ingest_review_request.md`](t1_k3_ingest_review_request.md) |
 | T1 AUTH-K3 ingest deferral record | [`t1_k3_ingest_deferral_record.md`](t1_k3_ingest_deferral_record.md) |
+| AUTH-K3 re-scope review and boundary check | [`auth_k3_rescope_review.md`](auth_k3_rescope_review.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -159,6 +160,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 41. [`q_n1_continuum_parquet_boundary_review.md`](q_n1_continuum_parquet_boundary_review.md) — Q-N1 continuum Parquet definition boundary review. `Q_N1_REVIEW_OPEN`. S8 algebraic residuals are not a definition close. Q-N1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 42. [`q_ep1_migdal_dual_omega_boundary_review.md`](q_ep1_migdal_dual_omega_boundary_review.md) — Q-EP1 Migdal and dual-omega scale boundary review. `Q_EP1_REVIEW_OPEN`. `K_ep=0`. Dual-ω recorded only. Q-EP1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 43. [`q_mu_full_low_t_ladder_boundary_review.md`](q_mu_full_low_t_ladder_boundary_review.md) — Q-μ full low-T ladder boundary review. `Q_MU_LADDER_REVIEW_HOLD`. Pre-block and `T=0` numeric run are not a full ladder pass. `plausibility_only`. `physics_sc_claimed=false`
+44. [`auth_k3_rescope_review.md`](auth_k3_rescope_review.md) — AUTH-K3 re-scope review and boundary check. `AUTH_K3_REVIEW_DEFERRED`. AUTH-K3 remains OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE`. Not ingest. Not AUTH re-scope. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -208,3 +210,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Q-N1 continuum Parquet definition boundary review keeps S8 algebraic residuals distinct from the jellium-bubble definition ticket. It does not close Q-N1, other physics Q-items, or PHYSICS / SC.
 - The Q-EP1 Migdal and dual-omega scale boundary review keeps `K_ep=0` and the recorded ion dual-ω scale distinct from Migdal or SC closure. It does not close Q-EP1, other physics Q-items, or PHYSICS / SC.
 - The Q-μ full low-T ladder boundary review keeps the Q-μ1–Q-μ7 pre-block and the `T=0` numeric run distinct from a full ladder pass. It does not promote Q-μ, close other physics Q-items, or raise PHYSICS / SC.
+- The AUTH-K3 re-scope review keeps AUTH-K3 OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE` after the T1 ledger sync. It does not approve, close, or re-scope AUTH-K3, ingest into Keldysh, open T2 or T3, close physics Q-items, promote Q-μ, or raise PHYSICS / SC.
