@@ -41,6 +41,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Kim–Moriya in-grid sample review | [`kim_moriya_in_grid_sample_review.md`](kim_moriya_in_grid_sample_review.md) |
 | Kim–Moriya in-grid evaluation plan | [`kim_moriya_in_grid_evaluation_plan.md`](kim_moriya_in_grid_evaluation_plan.md) |
 | Kim–Moriya in-grid sample coordinates | [`kim_moriya_in_grid_samples.md`](kim_moriya_in_grid_samples.md) |
+| Kim–Moriya in-grid numeric run report | [`kim_moriya_in_grid_numeric_run_report.md`](kim_moriya_in_grid_numeric_run_report.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
 | T1 boundary approval record | [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) |
@@ -141,6 +142,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 32. [`kim_moriya_in_grid_sample_review.md`](kim_moriya_in_grid_sample_review.md) — Separate in-grid sample review packet. `IN_GRID_REVIEW_APPROVED_FOR_SCOPE_ONLY`. No comparison numbers fabricated. No new smoke. Remaining in-grid samples unrun. Smoke seeds remain `outside SCR control`. `plausibility_only`. `physics_sc_claimed=false`
 33. [`kim_moriya_in_grid_evaluation_plan.md`](kim_moriya_in_grid_evaluation_plan.md) — Next-step in-grid evaluation plan. `EVAL_PLAN_SPECIFIED`. No in-grid numbers executed or fabricated. Smoke seeds remain `outside SCR control`. `plausibility_only`. `physics_sc_claimed=false`
 34. [`kim_moriya_in_grid_samples.md`](kim_moriya_in_grid_samples.md) — Coordinate-only in-grid sample extract. `IN_GRID_SAMPLES_EXTRACTED_COORDINATES_ONLY`. No physics outputs. No residuals fabricated. Smoke seeds remain `outside SCR control`. `plausibility_only`. `physics_sc_claimed=false`
+35. [`kim_moriya_in_grid_numeric_run_report.md`](kim_moriya_in_grid_numeric_run_report.md) — Numeric evaluation of the seven extracted in-grid coordinates. `NUMERIC_RUN_RECORDED`. `plausibility_only`. Residuals unmerged. Smoke seeds remain `outside SCR control`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -181,3 +183,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Kim–Moriya in-grid sample review approves review scope only. It does not fabricate comparison numbers, generate new smoke, evaluate remaining in-grid samples, relabel smoke seeds as SCR-controlled, or raise PHYSICS / SC.
 - The Kim–Moriya in-grid evaluation plan specifies pre-run verification steps only. It does not execute or fabricate in-grid numbers, relabel smoke seeds as SCR-controlled, or raise PHYSICS / SC.
 - The Kim–Moriya in-grid sample extract records coordinates only. It does not fabricate residuals, execute physics or CTest smokes, relabel smoke seeds as SCR-controlled, or raise PHYSICS / SC.
+- The Kim–Moriya in-grid numeric run report records rational-unit Lindhard values at the extracted coordinates. It is not Kim–Moriya agreement, not Moriya SCR closure, and not PHYSICS / SC.
