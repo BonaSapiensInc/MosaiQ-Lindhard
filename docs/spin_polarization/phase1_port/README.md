@@ -67,6 +67,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Q-EP1 Migdal window and dual-omega scale design review | [`q_ep1_migdal_dual_omega_design_review.md`](q_ep1_migdal_dual_omega_design_review.md) |
 | Q-μ full `80→0 K` low-T ladder audit and design review | [`q_mu_full_low_t_ladder_audit_design_review.md`](q_mu_full_low_t_ladder_audit_design_review.md) |
 | AUTH-K7 spin-degeneracy / `g_s` policy review | [`auth_k7_spin_degeneracy_review.md`](auth_k7_spin_degeneracy_review.md) |
+| AUTH-K4 `chi_spin_retarded` spin-channel ownership review | [`auth_k4_spin_channel_ownership_review.md`](auth_k4_spin_channel_ownership_review.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -175,6 +176,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 49. [`q_ep1_migdal_dual_omega_design_review.md`](q_ep1_migdal_dual_omega_design_review.md) — Q-EP1 Migdal window and dual-omega scale design review. `Q_EP1_DESIGN_REVIEW_OPEN`. Q-EP1 remains OPEN. `K_ep=0`. Dual-ω recorded only. `plausibility_only`. `physics_sc_claimed=false`
 50. [`q_mu_full_low_t_ladder_audit_design_review.md`](q_mu_full_low_t_ladder_audit_design_review.md) — Q-μ full `80→0 K` low-T ladder audit and design review. `Q_MU_LADDER_AUDIT_DESIGN_HOLD`. Pre-block, `T=0` numeric run, and S6 CTest are not a full ladder pass. `plausibility_only`. `physics_sc_claimed=false`
 51. [`auth_k7_spin_degeneracy_review.md`](auth_k7_spin_degeneracy_review.md) — AUTH-K7 spin-degeneracy / `g_s` policy review. `AUTH_K7_REVIEW_OPEN`. First T2 sequential gate. AUTH-K7 remains OPEN and unapproved. Spin blocks do not reapply `×2`. `plausibility_only`. `physics_sc_claimed=false`
+52. [`auth_k4_spin_channel_ownership_review.md`](auth_k4_spin_channel_ownership_review.md) — AUTH-K4 `chi_spin_retarded` spin-channel ownership review. `AUTH_K4_REVIEW_OPEN`. Second T2 sequential gate. AUTH-K4 remains OPEN and unapproved. Jellium SCR / Hedin fill and Q-Fe1 smoke-seed reuse stay forbidden. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -232,3 +234,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Q-EP1 Migdal dual-omega design review keeps Q-EP1 OPEN, `K_ep=0`, and dual-ω recorded only. It does not mix electron and ion ω windows, treat SCR labels or Q-μ overlap logs as the ion dual-ω window, close Q-WT1 / Q-N1, promote Q-μ, or raise PHYSICS / SC.
 - The Q-μ full low-T ladder audit design review keeps the full `80→0 K` ladder on HOLD. It does not execute that audit, treat the pre-block, `T=0` numeric run, or S6 CTest as a full ladder pass, close Q-WT1 / Q-N1 / Q-EP1, or raise PHYSICS / SC.
 - The AUTH-K7 spin-degeneracy review keeps AUTH-K7 OPEN and unapproved. It does not close AUTH-K7, reapply `spin_degeneracy=2` onto spin blocks, add `g_s` to `evaluate_lindhard`, open AUTH-K4 or AUTH-K5, ingest into Keldysh, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
+- The AUTH-K4 spin-channel ownership review keeps AUTH-K4 OPEN and unapproved after AUTH-K7. It does not close AUTH-K4, fill `chi_spin_retarded` with jellium SCR / Hedin or Q-Fe1 smoke seeds, open AUTH-K5, ingest into Keldysh, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
