@@ -69,6 +69,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | AUTH-K7 spin-degeneracy / `g_s` policy review | [`auth_k7_spin_degeneracy_review.md`](auth_k7_spin_degeneracy_review.md) |
 | AUTH-K4 `chi_spin_retarded` spin-channel ownership review | [`auth_k4_spin_channel_ownership_review.md`](auth_k4_spin_channel_ownership_review.md) |
 | AUTH-K5 `spin_polarized=1` and KBE `n_spin=1` ownership / enablement review | [`auth_k5_spin_polarized_enablement_review.md`](auth_k5_spin_polarized_enablement_review.md) |
+| T3 `HELD` / `NON-APPROVED` freeze confirmation | [`t3_hold_freeze_confirmation.md`](t3_hold_freeze_confirmation.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -179,6 +180,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 51. [`auth_k7_spin_degeneracy_review.md`](auth_k7_spin_degeneracy_review.md) — AUTH-K7 spin-degeneracy / `g_s` policy review. `AUTH_K7_REVIEW_OPEN`. First T2 sequential gate. AUTH-K7 remains OPEN and unapproved. Spin blocks do not reapply `×2`. `plausibility_only`. `physics_sc_claimed=false`
 52. [`auth_k4_spin_channel_ownership_review.md`](auth_k4_spin_channel_ownership_review.md) — AUTH-K4 `chi_spin_retarded` spin-channel ownership review. `AUTH_K4_REVIEW_OPEN`. Second T2 sequential gate. AUTH-K4 remains OPEN and unapproved. Jellium SCR / Hedin fill and Q-Fe1 smoke-seed reuse stay forbidden. `plausibility_only`. `physics_sc_claimed=false`
 53. [`auth_k5_spin_polarized_enablement_review.md`](auth_k5_spin_polarized_enablement_review.md) — AUTH-K5 `spin_polarized=1` and KBE `n_spin=1` ownership / enablement review. `AUTH_K5_REVIEW_OPEN`. Third and final T2 sequential gate. AUTH-K5 remains OPEN and unapproved. `spin_polarized=0` stays held. Q-Fe1 `ζ` / `Δ` / occupancy stay separate. `plausibility_only`. `physics_sc_claimed=false`
+54. [`t3_hold_freeze_confirmation.md`](t3_hold_freeze_confirmation.md) — T3 `HELD` / `NON-APPROVED` freeze confirmation. `T3_HELD_NON_APPROVED_FREEZE`. AUTH-K2 / K6 / K8 / K9 / K10 / K12 remain `HELD` / `NON-APPROVED` / `OPEN`. Final unpushed audit-chain summary. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -238,3 +240,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The AUTH-K7 spin-degeneracy review keeps AUTH-K7 OPEN and unapproved. It does not close AUTH-K7, reapply `spin_degeneracy=2` onto spin blocks, add `g_s` to `evaluate_lindhard`, open AUTH-K4 or AUTH-K5, ingest into Keldysh, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
 - The AUTH-K4 spin-channel ownership review keeps AUTH-K4 OPEN and unapproved after AUTH-K7. It does not close AUTH-K4, fill `chi_spin_retarded` with jellium SCR / Hedin or Q-Fe1 smoke seeds, open AUTH-K5, ingest into Keldysh, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
 - The AUTH-K5 spin-polarized enablement review keeps AUTH-K5 OPEN and unapproved after AUTH-K7 and AUTH-K4. It does not close AUTH-K5, open `spin_polarized=1` or KBE `n_spin=1`, treat Q-Fe1 `ζ` / `Δ` / occupancy as those flags, ingest into Keldysh, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
+- The T3 freeze confirmation keeps AUTH-K2 / AUTH-K6 / AUTH-K8 / AUTH-K9 / AUTH-K10 / AUTH-K12 `HELD` / `NON-APPROVED` / `OPEN`. It does not approve or close T3, close T2, merge residuals, fill `chi_spin_retarded`, read Dual-Res, edit Keldysh, raise PHYSICS / SC, or push this branch.
