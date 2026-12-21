@@ -160,7 +160,7 @@ ON logs emit `physics_sc_claimed=0`. `lindhard_jellium_dual_used=0`.
 - Plant an unmeasured ion `t0` or pre-block tolerance
 - Repair the Stage 0 card edge NaN
 - Lift the pre-block in order to declare the ladder passed
-- Open AUTH-K1–AUTH-K12
+- Open AUTH-K1–AUTH-K12, or treat `lindhard_jellium_dual_used=1` as an AUTH ticket
 - Claim PHYSICS PASS / SC / Dual-Res usage
 - Merge into `main` or push
 

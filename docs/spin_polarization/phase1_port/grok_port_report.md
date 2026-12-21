@@ -7,6 +7,8 @@
 
 Later convention: KK storage is owned by [`kk_precision_ladder.md`](kk_precision_ladder.md) as `uint64_t limbs[4]`. The draft `double limb[4]` in original §3.3.1 below is superseded by that convention. The original sentences are retained for the record.
 
+Later AUTH convention: AUTH-K1–AUTH-K12 are owned by [`open_questions.md`](open_questions.md). The original §5.4 table below is superseded by those external-contract / Keldysh-internal definitions. `lindhard_jellium_dual_used=1` is a permanent non-equivalence guard, not AUTH-K1. AUTH-K11 is artifact / schema manifest exchange and excludes direct CMake linking of Phase 1 headers into Keldysh.
+
 ---
 
 # MosaiQ-Lindhard Phase 1 port — implementation-plan report
@@ -836,24 +838,26 @@ At the time of this report there is no implementation, so the checks above are n
 
 ### 5.4 Items that require a Keldysh `AUTH` ticket
 
-The items below must not proceed on the Lindhard port alone; they require a **separate AUTH** on the Keldysh side. The current checkpoint is `authorized=0`, AUTH=NONE.
+The items below must not proceed on the Lindhard port alone; they require a **separate AUTH**. The current checkpoint is `authorized=0`, AUTH=NONE. Live definitions are in [`open_questions.md`](open_questions.md).
+
+`lindhard_jellium_dual_used=1` is **not** an AUTH ticket. It remains a permanent non-equivalence guard. Held values stay `lindhard_jellium_dual_used=0` and `dualres_reads=0`.
 
 | ID | Item | Reason |
 |----|------|--------|
-| AUTH-K1 | Every path that would set `lindhard_jellium_dual_used` to 1 | Locked. Dual-Res/jellium dual use |
-| AUTH-K2 | Consumption beyond a Dual-Res `a72071c7…` read, recomputation, reseal | Seal is RO |
-| AUTH-K3 | Injecting Lindhard Hedin-loop results into Keldysh `src/` | Modification of the reference repository |
-| AUTH-K4 | Filling `chi_spin_retarded` with a jellium spin response | Explicitly forbidden by the design plan |
-| AUTH-K5 | Setting `spin_polarized` metadata to 1 and opening the KBE `n_spin=1` path | Currently 0; not owned by Lindhard |
-| AUTH-K6 | Connecting 676 Device Outer / Dual-Res `Π₄` to Lindhard | Port forbidden + Keldysh production path |
-| AUTH-K7 | Reapplying `Π₄` `spin_degeneracy=2` onto spin blocks | Stage 1 `g_s` ownership |
-| AUTH-K8 | Claims related to PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` | Checkpoint stamps |
-| AUTH-K9 | `src/quarkyon/` or a Doc 30 module | Design-Only |
-| AUTH-K10 | Doc 31 Propagator Transfer land, Hodge embed | Design-Only |
-| AUTH-K11 | CMake change so Keldysh links the new Phase 1 headers | Change of the sibling consumption contract |
-| AUTH-K12 | Re-running `22_38_*` AUTH-gated live execute | After the deadline, AUTH=NONE |
+| AUTH-K1 | External contract and artifact boundary changes | Separate from `lindhard_jellium_dual_used=1` |
+| AUTH-K2 | Lifecycle changes beyond read-only inspection for the sealed Dual-Res artifact | Seal `a72071c7…8f3b6`, mode `0o444`, all-electron core / core-valence / valence k-mesh provenance |
+| AUTH-K3 | Explicit external ingest of Lindhard outputs or smokes into Keldysh | No direct source injection into Keldysh `src/` |
+| AUTH-K4 | Spin-channel ownership changes for Keldysh `chi_spin_retarded` | Currently owned by Keldysh / Stage design |
+| AUTH-K5 | Opening Keldysh `spin_polarized=1` and KBE `n_spin=1` | Currently 0. Owned by Keldysh |
+| AUTH-K6 | Explicit external comparison or benchmark contracts between `Π₄` / 676 and Lindhard smokes | Separate from the 676 / Dual-Res `Π₄` porting prohibition |
+| AUTH-K7 | Spin-block `spin_degeneracy=2` reapplication policy changes | Stage 1 `g_s` ownership |
+| AUTH-K8 | Top-level PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` promotion | Checkpoint stamps |
+| AUTH-K9 | Initiating `src/quarkyon/` or Doc 30 modules | Design-Only |
+| AUTH-K10 | Initiating Doc 31 propagator transfer or Hodge embed | Design-Only |
+| AUTH-K11 | Artifact / schema manifest exchange for external contract verification | Excludes direct CMake linking of Lindhard Phase 1 headers into Keldysh |
+| AUTH-K12 | New AUTH-gated live runs beyond the sealed `0o444` artifact | After the deadline, AUTH=NONE. The sealed artifact stays read-only |
 
-Implementation inside the Lindhard repository is **design-possible** without Keldysh AUTH; the tickets above become required the moment those results are placed into a Keldysh physics slot.
+Implementation inside the Lindhard repository is **design-possible** without Keldysh AUTH; the tickets above become required the moment those results enter an external contract, a Keldysh ingest, or a Keldysh physics slot.
 
 ### 5.5 Open risks
 

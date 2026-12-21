@@ -26,7 +26,7 @@ M4 completion is an engineering record that “the port smokes reproduce.” It 
 **Do.**
 
 - Keep the six documents in this directory as the lock ledger.
-- Preserve anchors, seals, non-claims, and AUTH-K1–K12 in [`grok_port_report.md`](grok_port_report.md) and [`governance_lock.md`](governance_lock.md).
+- Preserve anchors, seals, and non-claims in [`grok_port_report.md`](grok_port_report.md) and [`governance_lock.md`](governance_lock.md). AUTH-K1–K12 live definitions are owned by [`open_questions.md`](open_questions.md).
 - The KK limb convention is owned by [`kk_precision_ladder.md`](kk_precision_ladder.md). The report’s draft `double limb[4]` is superseded by that convention.
 
 **Do not.** Create the branch, write `src/`, write to Keldysh, or operate on Dual-Res beyond re-hashing.
@@ -160,7 +160,7 @@ Promotion is **the act of raising a label**. Only the records below are allowed.
 
 ### 7.3 Promotions that require AUTH
 
-Any promotion that touches Keldysh slots, Dual-Res, `dual_used`, or PHYSICS stamps is not attempted until AUTH-K1–K12 in [`open_questions.md`](open_questions.md) close. Intra-Lindhard smoke records are design-possible without Keldysh AUTH; AUTH becomes required the moment those results are placed into Keldysh physics objects.
+Any promotion that touches Keldysh slots, Dual-Res lifecycle, external contracts, or PHYSICS stamps is not attempted until the matching AUTH-K1–K12 ticket in [`open_questions.md`](open_questions.md) closes. `lindhard_jellium_dual_used=1` is a permanent non-equivalence guard and is not an AUTH close. Intra-Lindhard smoke records are design-possible without Keldysh AUTH; AUTH becomes required the moment those results enter an external contract, a Keldysh ingest, or a Keldysh physics slot.
 
 ### 7.4 Default CMake
 

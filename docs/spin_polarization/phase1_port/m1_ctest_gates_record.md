@@ -125,22 +125,22 @@ Reference truth for Keldysh remains **`b6a6be91` plus the sealed Dual-Res**. Loc
 
 ## 5. Open AUTH tickets
 
-AUTH-K1–AUTH-K12 remain **OPEN**. Detail lives in [`open_questions.md`](open_questions.md).
+AUTH-K1–AUTH-K12 remain **OPEN**. Live definitions live in [`open_questions.md`](open_questions.md). `lindhard_jellium_dual_used=1` is a permanent non-equivalence guard, not an AUTH ticket. Held values stay `lindhard_jellium_dual_used=0` and `dualres_reads=0`.
 
 | ID | Item | Status |
 |----|------|--------|
-| AUTH-K1 | Paths that would set `lindhard_jellium_dual_used` to 1 | OPEN. Held value 0 |
-| AUTH-K2 | Dual-Res consumption beyond a read, recomputation, reseal | OPEN |
-| AUTH-K3 | Injecting Lindhard Hedin-loop results into Keldysh `src/` | OPEN |
-| AUTH-K4 | Filling `chi_spin_retarded` with a jellium spin response | OPEN |
-| AUTH-K5 | Setting `spin_polarized` metadata to 1 | OPEN |
-| AUTH-K6 | Connecting 676 Device Outer / Dual-Res `Π₄` to Lindhard | OPEN |
-| AUTH-K7 | Reapplying `Π₄` `spin_degeneracy=2` onto spin blocks | OPEN |
-| AUTH-K8 | PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` | OPEN |
-| AUTH-K9 | `src/quarkyon/` or a Doc 30 module | OPEN |
-| AUTH-K10 | Doc 31 Propagator Transfer land, Hodge embed | OPEN |
-| AUTH-K11 | CMake change so Keldysh links the Phase 1 headers | OPEN |
-| AUTH-K12 | Re-running `22_38_*` AUTH-gated live execute | OPEN |
+| AUTH-K1 | External contract and artifact boundary changes | OPEN |
+| AUTH-K2 | Lifecycle changes beyond read-only inspection for the sealed Dual-Res artifact | OPEN |
+| AUTH-K3 | Explicit external ingest of Lindhard outputs or smokes into Keldysh; no direct source injection | OPEN |
+| AUTH-K4 | Spin-channel ownership changes for Keldysh `chi_spin_retarded` | OPEN |
+| AUTH-K5 | Opening Keldysh `spin_polarized=1` and KBE `n_spin=1` | OPEN |
+| AUTH-K6 | Explicit external comparison or benchmark contracts between `Π₄` / 676 and Lindhard smokes | OPEN |
+| AUTH-K7 | Spin-block `spin_degeneracy=2` reapplication policy changes | OPEN |
+| AUTH-K8 | Top-level PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` promotion | OPEN |
+| AUTH-K9 | Initiating `src/quarkyon/` or Doc 30 modules | OPEN |
+| AUTH-K10 | Initiating Doc 31 propagator transfer or Hodge embed | OPEN |
+| AUTH-K11 | Artifact / schema manifest exchange for external contract verification; excludes direct CMake linking of Phase 1 headers into Keldysh | OPEN |
+| AUTH-K12 | New AUTH-gated live runs beyond the sealed `0o444` artifact | OPEN |
 
 A smoke pass does not close a ticket. Intra-Lindhard records stay design-possible without Keldysh AUTH.
 

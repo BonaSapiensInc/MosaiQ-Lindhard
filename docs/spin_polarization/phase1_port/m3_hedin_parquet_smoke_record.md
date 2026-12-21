@@ -17,7 +17,7 @@ This file records the M3 gates `S7` (`HEDIN_SK_BASELINE`, `α=0.35`) and `S8` (`
 
 Hard exclusions held: no 676 Device Outer loop, no `src/quarkyon/`, no Wigner–Moyal time axis, no `norb==8` lock-in, no Dual-Res reads, no `PHYSICS PASS` strings in logs.
 
-`AUTH-K1`–`AUTH-K12` remain **OPEN**.
+`AUTH-K1`–`AUTH-K12` remain **OPEN**. Live definitions live in [`open_questions.md`](open_questions.md). `lindhard_jellium_dual_used=1` is a permanent non-equivalence guard, not an AUTH ticket.
 
 ---
 
@@ -124,7 +124,7 @@ A shielded diagnostic run with `η_e=2.0e-3` and `η_i=1.0e-3` recorded `r_schur
 
 ## 5. AUTH tickets
 
-AUTH-K1–AUTH-K12 remain **OPEN**. Detail lives in [`open_questions.md`](open_questions.md). An M3 smoke pass does not close a ticket.
+AUTH-K1–AUTH-K12 remain **OPEN**. Live definitions live in [`open_questions.md`](open_questions.md). `lindhard_jellium_dual_used=1` is a permanent non-equivalence guard, not an AUTH ticket. An M3 smoke pass does not close a ticket.
 
 ---
 

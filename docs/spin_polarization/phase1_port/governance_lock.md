@@ -38,7 +38,7 @@ Do not include or link Keldysh `src/` into a Lindhard Phase 1 target. Header cop
 Allowed: existence check, `stat`, `shasum -a 256`.  
 Forbidden: content change, permission change, mtime change, using a copy as a production input, resealing after a hash mismatch.
 
-Port runs do not open Dual-Res. `lindhard_jellium_dual_used` is locked at **0**. `dualres_reads` is locked at **0**. Sealed Dual-Res artifacts stay read-only audit anchors. Every path that would set `lindhard_jellium_dual_used` to 1 is AUTH-K1.
+Port runs do not open Dual-Res. `lindhard_jellium_dual_used` is locked at **0**. `dualres_reads` is locked at **0**. Sealed Dual-Res artifacts stay read-only audit anchors. Setting `lindhard_jellium_dual_used` to 1 is a permanent non-equivalence guard, not an AUTH ticket. AUTH-K1 covers external contract and artifact boundary changes only, and remains OPEN. Lifecycle changes beyond read-only inspection of the sealed Dual-Res artifact are AUTH-K2. Live definitions are in [`open_questions.md`](open_questions.md).
 
 ### 2.1 Dual-Res vs. two-fermion jellium (non-equivalence)
 
