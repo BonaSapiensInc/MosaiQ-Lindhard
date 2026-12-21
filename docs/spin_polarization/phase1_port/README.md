@@ -74,6 +74,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | M4 freeze record | [`m4_freeze_record.md`](m4_freeze_record.md) |
 | Q-μ `80→0 K` precision / path audit scope review | [`q_mu_80_to_0k_audit_scope_review.md`](q_mu_80_to_0k_audit_scope_review.md) |
 | T2 hold decision note | [`t2_hold_decision_note.md`](t2_hold_decision_note.md) |
+| AUTH-K3 deferral preconditions note | [`auth_k3_deferral_preconditions_note.md`](auth_k3_deferral_preconditions_note.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -189,6 +190,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 56. [`m4_freeze_record.md`](m4_freeze_record.md) — M4 freeze confirmation after the public-branch hygiene audit. `M4_FREEZE_RECORDED`. S5–S8 records remain engineering holdings. Not M4 closure by themselves. Not PHYSICS / SC. `plausibility_only`. `physics_sc_claimed=false`
 57. [`q_mu_80_to_0k_audit_scope_review.md`](q_mu_80_to_0k_audit_scope_review.md) — Q-μ `80→0 K` precision / path audit scope review after the M4 freeze. `Q_MU_80_TO_0K_SCOPE_REVIEW_HOLD`. Unexecuted audit. Mandatory pre-run controls named. Q-μ remains HOLD. `allow_promote=0`. `plausibility_only`. `physics_sc_claimed=false`
 58. [`t2_hold_decision_note.md`](t2_hold_decision_note.md) — T2 hold decision note after the sequential T2 reviews and the `80→0` K audit scope review. `T2_REMAINS_OPEN_UNAPPROVED`. AUTH-K7 / AUTH-K4 / AUTH-K5 remain OPEN and unapproved. `plausibility_only`. `physics_sc_claimed=false`
+59. [`auth_k3_deferral_preconditions_note.md`](auth_k3_deferral_preconditions_note.md) — AUTH-K3 deferral preconditions note after the T2 hold decision. `AUTH_K3_DEFERRED_OUT_OF_SCOPE_HOLD`. AUTH-K3 remains OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE`. No Keldysh ingest. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -253,3 +255,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The M4 freeze record confirms the roadmap M4 non-promotion freeze at the audited public baseline. It does not treat S5–S8 regression smoke records as M4 closure, raise PHYSICS / SC, close remaining AUTH or Q-item tickets, merge residuals, read Dual-Res, edit Keldysh, or push this branch. Claim remains `plausibility_only`.
 - The Q-μ `80→0 K` precision / path audit scope review names the unexecuted audit after the M4 freeze. It does not execute that audit, lift Q-μ HOLD, open AUTH-K3 / T2 / T3, treat the pre-block, `T=0` numeric run, S6 CTest, prior Q-μ reviews, or M4 freeze as a full ladder pass, merge residuals, or raise PHYSICS / SC. `allow_promote=0`. Claim remains `plausibility_only`.
 - The T2 hold decision note keeps T2 OPEN and unapproved after the sequential T2 reviews and the `80→0` K audit scope review. It does not authorize T2 gates, promote T2 from the AUTH-K7 review, fill `chi_spin_retarded`, open `spin_polarized=1` or KBE `n_spin=1`, reapply `spin_degeneracy=2` onto spin blocks, open AUTH-K3, lift T3 or Q-μ HOLD, close Q-Fe1–Q-Fe3 / Q-WT1 / Q-N1 / Q-EP1, merge residuals, or raise PHYSICS / SC. Claim remains `plausibility_only`.
+- The AUTH-K3 deferral preconditions note keeps AUTH-K3 OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE` after the T2 hold decision. It does not reopen AUTH-K3, authorize Keldysh ingest / writes / reverts / cleans, lift T2 or T3, fill `chi_spin_retarded`, open `spin_polarized=1` or KBE `n_spin=1`, read Dual-Res, close Q-WT1 / Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC. Claim remains `plausibility_only`.
