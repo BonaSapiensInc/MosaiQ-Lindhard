@@ -47,6 +47,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Q-WT1 Ward–Takahashi diagnostic boundary review | [`q_wt1_diagnostic_boundary_review.md`](q_wt1_diagnostic_boundary_review.md) |
 | Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review | [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) |
 | Q-N1 continuum Parquet definition boundary review | [`q_n1_continuum_parquet_boundary_review.md`](q_n1_continuum_parquet_boundary_review.md) |
+| Q-EP1 Migdal and dual-omega scale boundary review | [`q_ep1_migdal_dual_omega_boundary_review.md`](q_ep1_migdal_dual_omega_boundary_review.md) |
 | Non-physics governance closure review | [`non_physics_governance_closure_review.md`](non_physics_governance_closure_review.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
@@ -155,6 +156,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 39. [`q_wt1_diagnostic_boundary_review.md`](q_wt1_diagnostic_boundary_review.md) — Q-WT1 Ward–Takahashi diagnostic boundary review. `Q_WT1_REVIEW_OPEN`. `q=0` reject, `q_floor`, and intersection labels are not Goldstone or WT closure. Q-WT1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 40. [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) — Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review. `Q_FE1_FE3_REVIEW_OPEN`. Q-Fe1, Q-Fe2, and Q-Fe3 remain OPEN. `plausibility_only`. `physics_sc_claimed=false`
 41. [`q_n1_continuum_parquet_boundary_review.md`](q_n1_continuum_parquet_boundary_review.md) — Q-N1 continuum Parquet definition boundary review. `Q_N1_REVIEW_OPEN`. S8 algebraic residuals are not a definition close. Q-N1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
+42. [`q_ep1_migdal_dual_omega_boundary_review.md`](q_ep1_migdal_dual_omega_boundary_review.md) — Q-EP1 Migdal and dual-omega scale boundary review. `Q_EP1_REVIEW_OPEN`. `K_ep=0`. Dual-ω recorded only. Q-EP1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -202,3 +204,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Q-WT1 diagnostic boundary review records why `q=0` reject, `q_floor`, and intersection labels are not Goldstone or Ward–Takahashi closure. It does not close Q-WT1, other physics Q-items, or PHYSICS / SC.
 - The Q-Fe1–Q-Fe3 seed boundary review keeps polarization, Fe mass source, and Hodge density seed as separate OPEN holdings. It does not close those tickets, other physics Q-items, or PHYSICS / SC.
 - The Q-N1 continuum Parquet definition boundary review keeps S8 algebraic residuals distinct from the jellium-bubble definition ticket. It does not close Q-N1, other physics Q-items, or PHYSICS / SC.
+- The Q-EP1 Migdal and dual-omega scale boundary review keeps `K_ep=0` and the recorded ion dual-ω scale distinct from Migdal or SC closure. It does not close Q-EP1, other physics Q-items, or PHYSICS / SC.
