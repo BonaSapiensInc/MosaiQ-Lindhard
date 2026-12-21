@@ -30,6 +30,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Remaining gates and pre-implementation checklist | [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) |
 | S5–S8 regression smoke verification note | [`s5_s8_regression_smoke_note.md`](s5_s8_regression_smoke_note.md) |
 | Remaining open questions ledger | [`remaining_open_questions_ledger.md`](remaining_open_questions_ledger.md) |
+| T3 hold / non-approval packet | [`t3_hold_non_approval_packet.md`](t3_hold_non_approval_packet.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -102,6 +103,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 13. [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) — Remaining OPEN gates AUTH-K6 / K8 / K9 / K10 / K12 and the S1–S8 pre-implementation lock checklist. `physics_sc_claimed=false`
 14. [`s5_s8_regression_smoke_note.md`](s5_s8_regression_smoke_note.md) — S5–S8 regression smoke verification. OFF 25/25, ON 31/31. `physics_sc_claimed=false`
 15. [`remaining_open_questions_ledger.md`](remaining_open_questions_ledger.md) — Remaining OPEN AUTH-K1–AUTH-K12, Q-μ pre-block status, and §3 Q items. `physics_sc_claimed=false`
+16. [`t3_hold_non_approval_packet.md`](t3_hold_non_approval_packet.md) — T3 hold / non-approval packet. AUTH-K2 / K6 / K8 / K9 / K10 / K12 HELD, NON-APPROVED, OPEN. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -123,3 +125,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The remaining-gates checklist does not close AUTH-K6, AUTH-K8, AUTH-K9, AUTH-K10, or AUTH-K12, and it does not authorize S1–S8 code work or SC closure.
 - The S5–S8 regression smoke note is an engineering re-run record. It does not promote those smokes to PHYSICS / SC and does not close AUTH-K1–AUTH-K12.
 - The remaining open questions ledger consolidates OPEN items. It does not close AUTH-K1–AUTH-K12, Q-μ as a full ladder pass, or §3 Q items.
+- The T3 packet holds AUTH-K2, AUTH-K6, AUTH-K8, AUTH-K9, AUTH-K10, and AUTH-K12 as NON-APPROVED. It does not close those tickets or AUTH-K1–AUTH-K12.
