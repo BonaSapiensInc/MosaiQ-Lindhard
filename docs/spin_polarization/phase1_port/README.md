@@ -32,6 +32,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Remaining open questions ledger | [`remaining_open_questions_ledger.md`](remaining_open_questions_ledger.md) |
 | T3 hold / non-approval packet | [`t3_hold_non_approval_packet.md`](t3_hold_non_approval_packet.md) |
 | Kim–Moriya comparison specification | [`kim_moriya_comparison_spec.md`](kim_moriya_comparison_spec.md) |
+| Kim–Moriya comparison procedure | [`kim_moriya_comparison_procedure.md`](kim_moriya_comparison_procedure.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
 | T1 boundary approval record | [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) |
@@ -123,6 +124,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 23. [`t1_boundary_close_record.md`](t1_boundary_close_record.md) — Explicit user close of AUTH-K1 and AUTH-K11 only, within approved boundary scope. AUTH-K3 / T2 / T3 remain unclosed. `physics_sc_claimed=false`
 24. [`t1_k3_ingest_review_request.md`](t1_k3_ingest_review_request.md) — Separate AUTH-K3 ingest review request. `REVIEW_AWAITING_DECISION`. AUTH-K3 OPEN and unapproved. AUTH-K1 / AUTH-K11 close does not open AUTH-K3. `physics_sc_claimed=false`
 25. [`t1_k3_ingest_deferral_record.md`](t1_k3_ingest_deferral_record.md) — AUTH-K3 deferred out of current scope. Keldysh slot linkage removed from current scope. AUTH-K3 OPEN and unapproved. `physics_sc_claimed=false`
+26. [`kim_moriya_comparison_procedure.md`](kim_moriya_comparison_procedure.md) — Non-executing Kim–Moriya comparison procedure. `PROCEDURE_SPECIFIED`. Not a comparison result. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -154,3 +156,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The T1 boundary close record captures explicit user close of AUTH-K1 and AUTH-K11 only. It does not close AUTH-K3, T2, or T3, ingest into Keldysh, or claim PHYSICS / SC.
 - The AUTH-K3 ingest review request asks for a later decision on AUTH-K3 only. It does not approve AUTH-K3, ingest into Keldysh, or open T2 or T3.
 - The AUTH-K3 ingest deferral record removes MosaiQ-Keldysh slot linkage from current scope. AUTH-K3 remains OPEN and unapproved. AUTH-K1 / AUTH-K11 close does not authorize ingest.
+- The Kim–Moriya comparison procedure is a non-executing audit map. It is not a comparison result, not Moriya SCR closure, and not AUTH close.
