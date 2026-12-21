@@ -1,7 +1,7 @@
 # Phase 1 port — open questions
 
-**Status:** Open. Until an item in this file closes, the corresponding claim is not made.  
-**Parents:** [`README.md`](README.md) · [`governance_lock.md`](governance_lock.md) · [`kk_precision_ladder.md`](kk_precision_ladder.md) · [`grok_port_report.md`](grok_port_report.md)  
+**Status:** AUTH tickets remain Open. Q-μ1–Q-μ7 are recorded in [`q_mu_preblock_record.md`](q_mu_preblock_record.md). Until an AUTH item in this file closes, the corresponding claim is not made.  
+**Parents:** [`README.md`](README.md) · [`governance_lock.md`](governance_lock.md) · [`kk_precision_ladder.md`](kk_precision_ladder.md) · [`grok_port_report.md`](grok_port_report.md) · [`q_mu_preblock_record.md`](q_mu_preblock_record.md)  
 **Authored:** 2026-12-21
 
 ---
@@ -55,19 +55,19 @@ The Stage 0 card locked that at the particle–hole edge `q̄=ω̄=1` the append
 
 Therefore the **default ladder sweep pre-blocks the `ω≈μ` neighborhood first.** Blocked points are not discarded; they are counted with `omega_near_mu_blocked=1`. A run that lifts the block is a separate log and is not a default-ladder pass condition.
 
-### 2.2 Definitions still open
+### 2.2 Definitions recorded
 
-The items below must be fixed as numbers before implementation. Until they are fixed, the ladder gate is not recorded as a “full pass.”
+Q-μ1–Q-μ7 are measured and recorded in [`q_mu_preblock_record.md`](q_mu_preblock_record.md). `Phase1KkPrecisionLadder` checks those rules in code. This closure is an engineering pre-block record. It is not a “full low-T ladder pass” and it is not a PHYSICS / SC claim.
 
-| ID | Question | Current provisional rule |
-|----|----------|--------------------------|
-| **Q-μ1** | Treat `ω≈μ` as absolute Hartree, or as reduced `ω̄≈γ` | Per species. Electrons use `μ_σ`; ions use `μ_i`. One window does not cover both species |
-| **Q-μ2** | Block half-width `δ_μ` | Undecided. Whether `δ_μ` is a multiple of `k_B T` or of `E_F` is undecided |
-| **Q-μ3** | Priority of `ω≈μ` versus `q_floor` as `q→0` | Stage 0: do not use the `q=0` value as card state. The order of applying `q_floor` and `δ_μ` together is undecided |
-| **Q-μ4** | Two windows when majority/minority `μ_↑≠μ_↓` | Two windows under polarization. Need to confirm reduction to one window when `ζ=0` |
-| **Q-μ5** | When ion `μ_i` and electron `μ_e` overlap on the absolute axis | Keep per-species windows. Record the overlap in the log only |
-| **Q-μ6** | Exclude blocked points from KK-sum nodes, or only from evaluation `ω` | Default is evaluation-point pre-block. Exclusion of integration nodes is a separate decision |
-| **Q-μ7** | Use the same window on `T=0` `pole_only` | Provisional: yes. The edge is sharpest at `τ=0` |
+| ID | Question | Measured rule |
+|----|----------|---------------|
+| **Q-μ1** | Treat `ω≈μ` as absolute Hartree, or as reduced `ω̄≈γ` | Per species. The predicate is reduced `|ξ_±² − γ|`. Absolute `ω` and `μ` are logged from that species `E_F`. One absolute window does not cover both electrons and ions |
+| **Q-μ2** | Block half-width `δ_μ` | `δ_μ = 0.05` on `|ξ_±² − γ|`. Independent of `T`. Not a multiple of `k_B T` and not an absolute `E_F` width |
+| **Q-μ3** | Priority of `ω≈μ` versus `q_floor` as `q→0` | Reject `q=0` first. Then apply `δ_μ`. Stage 0 `q̄=1e-4`, mesh `q̄=0.1`, and the export floor sit outside the measured window |
+| **Q-μ4** | Two windows when majority/minority `μ_↑≠μ_↓` | Two absolute windows at `ζ=0.05`. One window at `ζ=0` |
+| **Q-μ5** | When ion `μ_i` and electron `μ_e` overlap on the absolute axis | Keep per-species windows. The default electron `ω` mapped onto the ion reduced axis is unblocked. Overlap is logged |
+| **Q-μ6** | Exclude blocked points from KK-sum nodes, or only from evaluation `ω` | Evaluation-point pre-block. KK nodes are retained |
+| **Q-μ7** | Use the same window on `T=0` `pole_only` | Yes. Same `δ_μ=0.05` predicate |
 
 ### 2.3 What the pre-block does not do
 
@@ -78,7 +78,7 @@ The items below must be fixed as numbers before implementation. Until they are f
 
 ### 2.4 Close condition
 
-This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species rules, and `Phase1KkPrecisionLadder` can check those rules in code. Before that, M2 requires only that “the pre-block memo is present in the log.”
+This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species rules, and `Phase1KkPrecisionLadder` can check those rules in code. Those two conditions are met by [`q_mu_preblock_record.md`](q_mu_preblock_record.md). AUTH-K1–AUTH-K12 remain OPEN. A pre-block record is not a full low-T ladder physics pass.
 
 ---
 
@@ -99,6 +99,6 @@ This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species r
 ## 4. What this file does not authorize
 
 - Issuing AUTH tickets
-- Declaring a full low-T ladder pass while the `ω≈μ` window remains open
+- Declaring a full low-T ladder pass from the Q-μ pre-block record alone
 - PHYSICS / SC / Dual-Res usage claims
 - Writes to Keldysh

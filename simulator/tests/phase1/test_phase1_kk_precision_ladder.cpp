@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 
@@ -33,8 +34,19 @@ using mosaiq::lindhard::phase1::downcast_fp256_to_fp64;
 using mosaiq::lindhard::phase1::encode_binary64_to_fp256;
 using mosaiq::lindhard::phase1::evaluate_kk_on_rung;
 using mosaiq::lindhard::phase1::forbid_fallback_feed_into_g;
+using mosaiq::lindhard::phase1::fp_slope_log_ratio;
+using mosaiq::lindhard::phase1::fp_slope_ratio;
+using mosaiq::lindhard::phase1::kk_default_gamma;
+using mosaiq::lindhard::phase1::kk_default_omega_bar;
+using mosaiq::lindhard::phase1::kk_default_q_bar;
 using mosaiq::lindhard::phase1::kk_ladder_line_has_required_keys;
+using mosaiq::lindhard::phase1::kk_omega_near_mu_halfwidth;
+using mosaiq::lindhard::phase1::kk_q_floor_stage0;
+using mosaiq::lindhard::phase1::kk_q_mesh_min;
 using mosaiq::lindhard::phase1::lindhard_jellium_dual_used;
+using mosaiq::lindhard::phase1::min_xi2_minus_gamma;
+using mosaiq::lindhard::phase1::omega_near_mu_blocked;
+using mosaiq::lindhard::phase1::species_fermi_energy_hartree;
 using mosaiq::lindhard::phase1::long_double_is_binary128;
 using mosaiq::lindhard::phase1::path_tag_from_tau;
 using mosaiq::lindhard::phase1::physics_sc_claimed;
@@ -234,6 +246,131 @@ int main()
         }
     }
     require(saw_delta, "explicit binary128/256 audit deltas recorded");
+
+    require(kk_omega_near_mu_halfwidth == 0.05, "Q-mu2 delta_mu is 0.05 reduced");
+    require(kk_q_floor_stage0 == 1.0e-4, "Q-mu3 Stage 0 q floor is 1e-4");
+    require(kk_q_mesh_min == mosaiq::default_q_min, "Q-mu3 mesh floor matches default_q_min");
+    require(std::abs(min_xi2_minus_gamma(kk_default_q_bar, kk_default_omega_bar,
+                                         kk_default_gamma) -
+                     0.6975) < 1.0e-15,
+            "default sample min |xi^2-gamma| is 0.6975");
+    require(!omega_near_mu_blocked(kk_default_q_bar, kk_default_omega_bar,
+                                   kk_default_gamma),
+            "default sample is outside the Q-mu window");
+    require(omega_near_mu_blocked(1.0, 1.0, kk_default_gamma),
+            "edge q=omega=1 is Q-mu blocked");
+    require(!omega_near_mu_blocked(kk_q_floor_stage0, 0.0, kk_default_gamma),
+            "Stage 0 q floor at omega=0 is outside the Q-mu window");
+    require(!omega_near_mu_blocked(kk_q_mesh_min, kk_default_omega_bar,
+                                   kk_default_gamma),
+            "mesh q_min default omega is outside the Q-mu window");
+
+    bool q0_rejected = false;
+    try {
+        (void)run_kk_precision_ladder(0.05, 0.0, kk_default_omega_bar);
+    } catch (const std::invalid_argument&) {
+        q0_rejected = true;
+    }
+    require(q0_rejected, "Q-mu3 rejects q=0 before the reduced window");
+
+    const double n = mosaiq::number_density_from_rs(
+        mosaiq::lindhard::phase1::hodge_bcc_fe_rs_seed);
+    const double e_maj =
+        species_fermi_energy_hartree(KkSpecies::ElectronMajority, n, 0.05);
+    const double e_min =
+        species_fermi_energy_hartree(KkSpecies::ElectronMinority, n, 0.05);
+    const double e_ion = species_fermi_energy_hartree(KkSpecies::IonFe, n, 0.05);
+    require(std::abs(e_maj - 4.2453852996198471e-01) < 1.0e-15,
+            "majority E_F matches the measured seed");
+    require(std::abs(e_min - 3.9713666327787678e-01) < 1.0e-15,
+            "minority E_F matches the measured seed");
+    require(std::abs(e_ion - 6.3618656225303282e-06) < 1.0e-18,
+            "ion E_F matches the measured seed");
+    require(std::abs(e_maj - e_min) > 0.0, "polarized majority/minority mu split");
+
+    const auto unpolarized = run_kk_precision_ladder(0.0);
+    double mu_maj0 = 0.0;
+    double mu_min0 = 0.0;
+    for (const auto& line : unpolarized.lines) {
+        if (line.T_kelvin == 80.0 && line.rung == PrecisionRung::Fp64) {
+            if (line.species == KkSpecies::ElectronMajority) {
+                mu_maj0 = line.mu_hartree;
+            }
+            if (line.species == KkSpecies::ElectronMinority) {
+                mu_min0 = line.mu_hartree;
+            }
+        }
+    }
+    require(mu_maj0 > 0.0 && mu_maj0 == mu_min0,
+            "Q-mu4 zeta=0 majority/minority windows coincide");
+
+    bool saw_qmu_fields = false;
+    bool saw_high_ulp = false;
+    bool saw_fp64_slope = false;
+    bool saw_t0_same = false;
+    for (const auto& line : ladder.lines) {
+        require(line.delta_mu == kk_omega_near_mu_halfwidth, "logged delta_mu");
+        require(line.q_floor == kk_q_floor_stage0, "logged q_floor");
+        require(line.q_mu_eval_preblock == 1, "Q-mu6 evaluation-point pre-block");
+        require(line.q_mu_kk_node_preblock == 0, "Q-mu6 KK nodes are not excluded");
+        require(line.q_mu_t0_same_window == 1, "Q-mu7 T=0 uses the same window");
+        require(line.q_mu_overlap_logged == 0,
+                "Q-mu5 electron omega mapped onto the ion axis is not blocked");
+        require(line.omega_near_mu_blocked == 0, "default ladder sample stays unblocked");
+        require(line.jsonl.find("\"omega_near_mu_preblock_memo\":1") != std::string::npos,
+                "pre-block memo remains audit_only");
+        require(line.allow_promote == 0, "Q-mu memo does not raise allow_promote");
+        require(std::abs(line.min_xi2_minus_gamma - 0.6975) < 1.0e-15,
+                "logged min |xi^2-gamma|");
+        if (line.species == KkSpecies::ElectronMajority) {
+            require(std::abs(line.mu_hartree - e_maj) < 1.0e-15, "majority mu logged");
+            require(std::abs(line.omega_hartree - kk_default_omega_bar * e_maj) < 1.0e-15,
+                    "majority absolute omega uses E_F_majority");
+        } else if (line.species == KkSpecies::ElectronMinority) {
+            require(std::abs(line.mu_hartree - e_min) < 1.0e-15, "minority mu logged");
+            require(std::abs(line.omega_hartree - kk_default_omega_bar * e_min) < 1.0e-15,
+                    "minority absolute omega uses E_F_minority");
+        } else {
+            require(std::abs(line.mu_hartree - e_ion) < 1.0e-18, "ion mu logged");
+            require(std::abs(line.omega_hartree - kk_default_omega_bar * e_ion) < 1.0e-18,
+                    "ion absolute omega uses E_F_ion");
+        }
+        if (line.T_kelvin == 0.0) {
+            require(line.path_tag == PathTag::PoleOnly, "T=0 path_tag is pole_only");
+            require(line.omega_near_mu_blocked ==
+                        (omega_near_mu_blocked(line.q_bar, line.omega_bar, line.gamma)
+                             ? 1
+                             : 0),
+                    "Q-mu7 T=0 uses the same blocked predicate");
+            saw_t0_same = true;
+        }
+        if (line.rung == PrecisionRung::Fp64) {
+            require(line.fp_slope_128_256 == line.fp_slope_ratio,
+                    "fp_slope_128_256 matches the M2 ratio");
+            require(line.fp_slope_ratio ==
+                        fp_slope_ratio(line.t0_delta_128, line.t0_delta_256),
+                    "logged ratio is t0_delta_256/t0_delta_128");
+            require(line.fp_slope_log_ratio ==
+                        fp_slope_log_ratio(line.t0_delta_128, line.t0_delta_256),
+                    "logged grok log-of-ratio is recorded separately");
+            require(line.fp_slope_128_256 != line.fp_slope_log_ratio,
+                    "M2 ratio is distinct from grok log(t0_delta_256/t0_delta_128)");
+            require(line.ulp_downcast == 0 && line.overflow == 0 &&
+                        line.underflow == 0 && line.fallback_flag == 0,
+                    "Fp64 ladder downcast flags stay quiet");
+            saw_fp64_slope = true;
+        } else if (line.ulp_downcast != 0) {
+            saw_high_ulp = true;
+            require(line.allow_promote == 0, "ulp_downcast does not auto-promote");
+        }
+        saw_qmu_fields = true;
+    }
+    require(saw_qmu_fields, "Q-mu fields logged on every ladder line");
+    require(saw_fp64_slope, "Fp64 slope convention recorded");
+    require(saw_high_ulp, "high-rung ulp_downcast remains an audit flag");
+    require(saw_t0_same, "T=0 Q-mu window checked");
+    require(ladder.omega_near_mu_blocked_count == 1,
+            "only the counted edge probe is blocked on the default sweep");
 
     std::cout << "Phase1KkPrecisionLadder PASS physics_sc_claimed=0\n";
     return 0;

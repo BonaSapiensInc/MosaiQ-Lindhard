@@ -11,6 +11,7 @@
 #include "mosaiq/lindhard/phase1/Phase1Guards.hpp"
 #include "physics/Constants.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
@@ -299,6 +300,18 @@ template<typename Ops>
         << ",\"cpv_tol\":" << line.cpv_tol
         << ",\"residual_cut_hits\":" << line.residual_cut_hits
         << ",\"omega_near_mu_preblock_memo\":1"
+        << ",\"mu_hartree\":" << line.mu_hartree
+        << ",\"E_F_hartree\":" << line.E_F_hartree
+        << ",\"omega_hartree\":" << line.omega_hartree
+        << ",\"min_xi2_minus_gamma\":" << line.min_xi2_minus_gamma
+        << ",\"delta_mu\":" << line.delta_mu
+        << ",\"q_floor\":" << line.q_floor
+        << ",\"q_mu_eval_preblock\":" << line.q_mu_eval_preblock
+        << ",\"q_mu_kk_node_preblock\":" << line.q_mu_kk_node_preblock
+        << ",\"q_mu_t0_same_window\":" << line.q_mu_t0_same_window
+        << ",\"q_mu_overlap_logged\":" << line.q_mu_overlap_logged
+        << ",\"fp_slope_ratio\":" << line.fp_slope_ratio
+        << ",\"fp_slope_log_ratio\":" << line.fp_slope_log_ratio
         << "}";
     return out.str();
 }
@@ -341,13 +354,47 @@ PathTag path_tag_from_tau(double tau) noexcept
     return PathTag::FdOnly;
 }
 
-bool omega_near_mu_blocked(double q_bar, double omega_bar, double gamma) noexcept
+double min_xi2_minus_gamma(double q_bar, double omega_bar, double gamma) noexcept
 {
     const double xi_p = branch_xi(omega_bar, q_bar, 1.0);
     const double xi_n = branch_xi(omega_bar, q_bar, -1.0);
     const double d_p = std::abs(xi_p * xi_p - gamma);
     const double d_n = std::abs(xi_n * xi_n - gamma);
-    return d_p <= kk_omega_near_mu_halfwidth || d_n <= kk_omega_near_mu_halfwidth;
+    return std::min(d_p, d_n);
+}
+
+bool omega_near_mu_blocked(double q_bar, double omega_bar, double gamma) noexcept
+{
+    return min_xi2_minus_gamma(q_bar, omega_bar, gamma) <=
+           kk_omega_near_mu_halfwidth;
+}
+
+double species_fermi_energy_hartree(KkSpecies species, double n, double zeta)
+{
+    const FeJelliumState fe = make_fe_jellium_state(n, zeta, 0.0);
+    if (species == KkSpecies::ElectronMajority) {
+        const double k_f = fe.k_f_majority();
+        return 0.5 * k_f * k_f;
+    }
+    if (species == KkSpecies::ElectronMinority) {
+        const double k_f = fe.k_f_minority();
+        return 0.5 * k_f * k_f;
+    }
+    const double k_f = FeJelliumState::fermi_wavevector_from_spin_density(fe.n);
+    return (k_f * k_f) / (2.0 * fe.ion_mass_ratio_fe);
+}
+
+double fp_slope_ratio(double t0_delta_128, double t0_delta_256) noexcept
+{
+    return (t0_delta_128 > 0.0) ? (t0_delta_256 / t0_delta_128) : 0.0;
+}
+
+double fp_slope_log_ratio(double t0_delta_128, double t0_delta_256) noexcept
+{
+    if (!(t0_delta_128 > 0.0) || !(t0_delta_256 > 0.0)) {
+        return 0.0;
+    }
+    return std::log(t0_delta_256 / t0_delta_128);
 }
 
 KkChi evaluate_kk_on_rung(PrecisionRung rung,
@@ -410,6 +457,10 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
     if (mosaiq::ion_mass_ratio != production_ion_mass_ratio) {
         throw std::logic_error("production ion_mass_ratio drifted");
     }
+    if (!(q_bar > 0.0)) {
+        throw std::invalid_argument(
+            "Q-mu3: q=0 is not a Phase 1 ladder sample");
+    }
 
     const double n = mosaiq::number_density_from_rs(hodge_bcc_fe_rs_seed);
     KkLadderAuditResult result;
@@ -425,13 +476,20 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
     const PrecisionRung rungs[3] = {PrecisionRung::Fp64, PrecisionRung::Fp128,
                                     PrecisionRung::Fp256};
 
-    const int blocked_default =
-        omega_near_mu_blocked(q_bar, omega_bar, kk_default_gamma) ? 1 : 0;
     const double blocked_q = 1.0;
     const double blocked_omega = 1.0;
     if (omega_near_mu_blocked(blocked_q, blocked_omega, kk_default_gamma)) {
         result.omega_near_mu_blocked_count += 1;
     }
+    const double e_f_majority =
+        species_fermi_energy_hartree(KkSpecies::ElectronMajority, n, zeta);
+    const double omega_abs_majority = omega_bar * e_f_majority;
+    const double e_f_ion = species_fermi_energy_hartree(KkSpecies::IonFe, n, zeta);
+    const double omega_bar_ion_from_electron = omega_abs_majority / e_f_ion;
+    const int overlap_logged =
+        omega_near_mu_blocked(q_bar, omega_bar_ion_from_electron, kk_default_gamma)
+            ? 1
+            : 0;
 
     for (const KkSpecies species : species_list) {
         double previous_re[3] = {0.0, 0.0, 0.0};
@@ -462,8 +520,14 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
                 evaluate_kk_on_rung(PrecisionRung::Fp256, q_bar, omega_bar, tau, kk_default_gamma);
             const double delta_128 = fp256_abs_diff_fp64(chi128.re256, chi64.re256);
             const double delta_256 = fp256_abs_diff_fp64(chi256.re256, chi128.re256);
-            const double slope =
-                (delta_128 > 0.0) ? (delta_256 / delta_128) : 0.0;
+            const double slope = fp_slope_ratio(delta_128, delta_256);
+            const double slope_log = fp_slope_log_ratio(delta_128, delta_256);
+            const double e_f = species_fermi_energy_hartree(species, n, zeta);
+            const int blocked_species =
+                omega_near_mu_blocked(q_bar, omega_bar, kk_default_gamma) ? 1 : 0;
+            if (blocked_species != 0) {
+                result.omega_near_mu_blocked_count += 1;
+            }
             const KkChi static64 = evaluate_kk_on_rung(
                 PrecisionRung::Fp64, q_bar, 0.0, tau, kk_default_gamma);
             const int sign_hold = static64.re < 0.0 ? 1 : 0;
@@ -480,7 +544,7 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
                 line.q_bar = q_bar;
                 line.omega_bar = omega_bar;
                 line.gamma = kk_default_gamma;
-                line.omega_near_mu_blocked = blocked_default;
+                line.omega_near_mu_blocked = blocked_species;
                 line.rung = rungs[r];
                 line.re = chis[r]->re;
                 line.im = chis[r]->im;
@@ -489,6 +553,19 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
                 line.t0_delta_128 = delta_128;
                 line.t0_delta_256 = delta_256;
                 line.fp_slope_128_256 = slope;
+                line.fp_slope_ratio = slope;
+                line.fp_slope_log_ratio = slope_log;
+                line.mu_hartree = kk_default_gamma * e_f;
+                line.E_F_hartree = e_f;
+                line.omega_hartree = omega_bar * e_f;
+                line.min_xi2_minus_gamma =
+                    min_xi2_minus_gamma(q_bar, omega_bar, kk_default_gamma);
+                line.delta_mu = kk_omega_near_mu_halfwidth;
+                line.q_floor = kk_q_floor_stage0;
+                line.q_mu_eval_preblock = 1;
+                line.q_mu_kk_node_preblock = 0;
+                line.q_mu_t0_same_window = 1;
+                line.q_mu_overlap_logged = overlap_logged;
                 line.ulp_downcast = chis[r]->re_audit.ulp_error;
                 line.overflow = chis[r]->re_audit.overflow ? 1 : 0;
                 line.underflow = chis[r]->re_audit.underflow ? 1 : 0;

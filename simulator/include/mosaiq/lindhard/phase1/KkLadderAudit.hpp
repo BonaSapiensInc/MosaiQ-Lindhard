@@ -23,7 +23,13 @@ inline constexpr double kk_path_tau_threshold = 0.02;
 inline constexpr double kk_default_q_bar = 0.50;
 inline constexpr double kk_default_omega_bar = 0.30;
 inline constexpr double kk_default_gamma = 1.0;
+/// Measured Q-μ2 half-width on |ξ_±² − γ| in reduced coordinates.
 inline constexpr double kk_omega_near_mu_halfwidth = 0.05;
+/// Stage 0 q→0 check sample. q=0 itself is not a ladder state.
+inline constexpr double kk_q_floor_stage0 = 1.0e-4;
+/// StructureFactor mesh floor. Default ladder q_bar sits above this value.
+inline constexpr double kk_q_mesh_min = 0.1;
+inline constexpr double kk_q_mu_zeta_default = 0.05;
 
 enum class PathTag {
     FdOnly,
@@ -126,6 +132,18 @@ struct KkLadderLogLine {
     int physics_sc_claimed{0};
     double cpv_tol{1.0e-13};
     int residual_cut_hits{0};
+    double mu_hartree{0.0};
+    double E_F_hartree{0.0};
+    double omega_hartree{0.0};
+    double min_xi2_minus_gamma{0.0};
+    double delta_mu{kk_omega_near_mu_halfwidth};
+    double q_floor{kk_q_floor_stage0};
+    int q_mu_eval_preblock{1};
+    int q_mu_kk_node_preblock{0};
+    int q_mu_t0_same_window{1};
+    int q_mu_overlap_logged{0};
+    double fp_slope_ratio{0.0};
+    double fp_slope_log_ratio{0.0};
     std::string jsonl{};
 };
 
@@ -146,6 +164,21 @@ struct KkLadderAuditResult {
 [[nodiscard]] bool omega_near_mu_blocked(double q_bar,
                                          double omega_bar,
                                          double gamma) noexcept;
+
+[[nodiscard]] double min_xi2_minus_gamma(double q_bar,
+                                         double omega_bar,
+                                         double gamma) noexcept;
+
+[[nodiscard]] double species_fermi_energy_hartree(KkSpecies species,
+                                                  double n,
+                                                  double zeta);
+
+/// Historical M2 key `fp_slope_128_256` is the ratio t0_delta_256 / t0_delta_128.
+/// grok_port_report.md §3.3.2 writes slope = log(t0_delta_256 / t0_delta_128).
+/// That log-of-ratio is recorded separately and does not replace the M2 key.
+[[nodiscard]] double fp_slope_ratio(double t0_delta_128, double t0_delta_256) noexcept;
+[[nodiscard]] double fp_slope_log_ratio(double t0_delta_128,
+                                        double t0_delta_256) noexcept;
 
 [[nodiscard]] KkLadderAuditResult run_kk_precision_ladder(
     double zeta = 0.05,

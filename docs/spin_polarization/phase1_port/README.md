@@ -21,6 +21,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | FP64 default · binary64/128/256 · `uint64_t limbs[4]` | [`kk_precision_ladder.md`](kk_precision_ladder.md) |
 | AUTH tickets · low-T sweep `ω≈μ` pre-block | [`open_questions.md`](open_questions.md) |
 | M1 CTest gates · `λ=0` smoke record | [`m1_ctest_gates_record.md`](m1_ctest_gates_record.md) |
+| Q-μ1–Q-μ7 `ω≈μ` pre-block record | [`q_mu_preblock_record.md`](q_mu_preblock_record.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -82,6 +83,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 4. [`kk_precision_ladder.md`](kk_precision_ladder.md) — precision convention
 5. [`open_questions.md`](open_questions.md) — AUTH tickets and the low-T `ω≈μ` memo
 6. [`m1_ctest_gates_record.md`](m1_ctest_gates_record.md) — M1 CTest 25/25 OFF, 29/29 ON, and `λ=0` restoration. `physics_sc_claimed=false`
+7. [`q_mu_preblock_record.md`](q_mu_preblock_record.md) — measured Q-μ1–Q-μ7 pre-block and the M2 `fp_slope_128_256` audit. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 

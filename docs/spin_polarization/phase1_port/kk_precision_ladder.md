@@ -117,7 +117,7 @@ Monotonicity and sign flags:
 - `mono_hold`: whether a designated sample moves in the recorded direction as `T` falls. Failure is not a physics-closure failure; it is a path-mix or precision candidate.
 - Im oddness: `Im(−ω)=−Im(ω)`, `Im(0)=0`.
 
-Samples near `ω≈μ` are **pre-blocked** from the default sweep. The reason and the still-open definitions are in [`open_questions.md`](open_questions.md) §2. The count of blocked points stays in the log. Do not lift the block in order to declare the ladder “passed.”
+Samples near `ω≈μ` are **pre-blocked** from the default sweep. The reason is in [`open_questions.md`](open_questions.md) §2. The measured Q-μ1–Q-μ7 numbers are in [`q_mu_preblock_record.md`](q_mu_preblock_record.md). The count of blocked points stays in the log. Do not lift the block in order to declare the ladder “passed.”
 
 ---
 
@@ -161,7 +161,7 @@ physics_sc_claimed = 0
 - Later regressions compare relative change against that record.
 - Do not copy the electron `T0LimitTest` tolerance onto ion rows.
 
-`fp_slope_128_256` records the convergence slope of `t0_delta_128` and `t0_delta_256`. A poor slope does not auto-raise the production rung.
+`fp_slope_128_256` records the convergence slope of `t0_delta_128` and `t0_delta_256`. Historical M2 commit `17196c4` logs the ratio `t0_delta_256 / t0_delta_128`. [`grok_port_report.md`](grok_port_report.md) §3.3.2 writes `log(t0_delta_256 / t0_delta_128)`. The discrepancy is recorded in [`q_mu_preblock_record.md`](q_mu_preblock_record.md). A poor slope does not auto-raise the production rung. Historical M2 commit `17196c4` is not rewritten by that audit.
 
 ---
 

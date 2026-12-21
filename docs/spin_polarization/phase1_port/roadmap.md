@@ -70,7 +70,7 @@ M4 completion is an engineering record that “the port smokes reproduce.” It 
 - Ladder `80→40→20→10→4→1→T→0` K. Majority, minority, and ion recorded separately.
 - `allow_promote=0`. An auto-promote attempt fails the gate.
 - FP256→FP64 downcast: ULP, overflow, underflow, `fallback_flag`.
-- Samples near `ω≈μ` are excluded from the default sweep mesh until the pre-block rule in [`open_questions.md`](open_questions.md) is fixed, and the exclusion is logged.
+- Samples near `ω≈μ` are excluded from the default sweep mesh under the measured pre-block rule in [`q_mu_preblock_record.md`](q_mu_preblock_record.md), and the exclusion is logged.
 - The first-run `t0_delta` is a **measured baseline**. Do not plant a fake expected value before measurement.
 - Keep the existing unpolarized-electron `T0LimitTest` regression. Do not copy its tolerance onto ion rows.
 
