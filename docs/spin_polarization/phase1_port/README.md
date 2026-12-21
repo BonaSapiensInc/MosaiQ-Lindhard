@@ -62,6 +62,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | AUTH-K3 re-scope review and boundary check | [`auth_k3_rescope_review.md`](auth_k3_rescope_review.md) |
 | Q-Fe2 then Q-Fe3 mass-source and density-seed confirmation | [`q_fe2_fe3_seed_confirmation.md`](q_fe2_fe3_seed_confirmation.md) |
 | Q-Fe1 polarization, exchange-splitting, and occupancy input convention | [`q_fe1_polarization_input_convention.md`](q_fe1_polarization_input_convention.md) |
+| Q-WT1 continuum Ward–Takahashi `q→0` limit and `q_floor` design review | [`q_wt1_ward_takahashi_design_review.md`](q_wt1_ward_takahashi_design_review.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -165,6 +166,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 44. [`auth_k3_rescope_review.md`](auth_k3_rescope_review.md) — AUTH-K3 re-scope review and boundary check. `AUTH_K3_REVIEW_DEFERRED`. AUTH-K3 remains OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE`. Not ingest. Not AUTH re-scope. `plausibility_only`. `physics_sc_claimed=false`
 45. [`q_fe2_fe3_seed_confirmation.md`](q_fe2_fe3_seed_confirmation.md) — Q-Fe2 then Q-Fe3 mass-source and density-seed confirmation. `Q_FE2_FE3_SEED_CONFIRMED_DOC_ONLY`. Mass source first, then Hodge `r_s=2.1169` density seed. Q-Fe1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 46. [`q_fe1_polarization_input_convention.md`](q_fe1_polarization_input_convention.md) — Q-Fe1 polarization, exchange-splitting, and occupancy input convention. `Q_FE1_INPUT_CONVENTION_DOC_ONLY`. `ζ`, `Δ`, and occupancy remain caller inputs. Smoke seeds are not measured Fe moments. `plausibility_only`. `physics_sc_claimed=false`
+47. [`q_wt1_ward_takahashi_design_review.md`](q_wt1_ward_takahashi_design_review.md) — Q-WT1 continuum Ward–Takahashi `q→0` limit and `q_floor` design review. `Q_WT1_DESIGN_REVIEW_OPEN`. Q-WT1 remains OPEN. WT projection stays off. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -217,3 +219,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The AUTH-K3 re-scope review keeps AUTH-K3 OPEN, unapproved, and `DEFERRED_OUT_OF_SCOPE` after the T1 ledger sync. It does not approve, close, or re-scope AUTH-K3, ingest into Keldysh, open T2 or T3, close physics Q-items, promote Q-μ, or raise PHYSICS / SC.
 - The Q-Fe2 then Q-Fe3 seed confirmation records the production / Phase 1 Fe mass single-source rule and the Hodge density seed in this document only. It does not edit the live Q ledger, close Q-Fe1, close Q-N1 / Q-WT1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
 - The Q-Fe1 polarization input convention records `ζ`, `Δ`, and occupancy as caller inputs in this document only. It does not edit the live Q ledger, plant measured Fe moments, close Q-N1 / Q-WT1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
+- The Q-WT1 Ward–Takahashi design review keeps Q-WT1 OPEN and WT projection off. It does not treat the Stage 0 `q=0` ban, `q_floor`, or `omega_near_mu_blocked` as the continuum `q→0` limit, close Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
