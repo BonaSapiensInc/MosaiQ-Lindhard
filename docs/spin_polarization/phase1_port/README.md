@@ -33,6 +33,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | T3 hold / non-approval packet | [`t3_hold_non_approval_packet.md`](t3_hold_non_approval_packet.md) |
 | Kim–Moriya comparison specification | [`kim_moriya_comparison_spec.md`](kim_moriya_comparison_spec.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
+| T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -108,6 +109,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 16. [`t3_hold_non_approval_packet.md`](t3_hold_non_approval_packet.md) — T3 hold / non-approval packet. AUTH-K2 / K6 / K8 / K9 / K10 / K12 HELD, NON-APPROVED, OPEN. `physics_sc_claimed=false`
 17. [`kim_moriya_comparison_spec.md`](kim_moriya_comparison_spec.md) — Pre-implementation Kim–Moriya comparison specification. Not a comparison result. `physics_sc_claimed=false`
 18. [`input_and_residual_criteria.md`](input_and_residual_criteria.md) — Input and residual criteria. Q-Fe1–Q-Fe3 / Q-N1 / Q-WT1 / Q-EP1 OPEN. Residuals unmerged. `physics_sc_claimed=false`
+19. [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) — T1 boundary approval request for AUTH-K1 and AUTH-K11 only. `REQUEST_AWAITING_USER_APPROVAL`. AUTH-K1 / AUTH-K11 OPEN. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -132,3 +134,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The T3 packet holds AUTH-K2, AUTH-K6, AUTH-K8, AUTH-K9, AUTH-K10, and AUTH-K12 as NON-APPROVED. It does not close those tickets or AUTH-K1–AUTH-K12.
 - The Kim–Moriya comparison spec is a pre-implementation map. It is not a comparison result, not Moriya SCR closure, and not AUTH close.
 - The input and residual criteria note keeps named Q items OPEN and residuals unmerged. It is not SC and not a full low-T ladder pass.
+- The T1 boundary approval request asks for later user approval of AUTH-K1 and AUTH-K11 only. It does not issue AUTH, ingest into Keldysh, or close AUTH-K1–AUTH-K12.
