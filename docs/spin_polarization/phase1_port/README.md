@@ -45,6 +45,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Kim–Moriya in-grid physics interpretation | [`kim_moriya_in_grid_physics_interpretation.md`](kim_moriya_in_grid_physics_interpretation.md) |
 | Kim–Moriya intersection SCR control-grid convention | [`kim_moriya_intersection_control_grid_convention.md`](kim_moriya_intersection_control_grid_convention.md) |
 | Q-WT1 Ward–Takahashi diagnostic boundary review | [`q_wt1_diagnostic_boundary_review.md`](q_wt1_diagnostic_boundary_review.md) |
+| Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review | [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) |
 | Non-physics governance closure review | [`non_physics_governance_closure_review.md`](non_physics_governance_closure_review.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
@@ -151,6 +152,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 37. [`non_physics_governance_closure_review.md`](non_physics_governance_closure_review.md) — Non-physics governance closure review. `GOVERNANCE_CLOSURE_REVIEW_RECORDED`. AUTH-K1 / AUTH-K11 closed T1 scope. AUTH-K3 deferred. T2 OPEN. T3 HELD. Physics Q-items remain OPEN. `plausibility_only`. `physics_sc_claimed=false`
 38. [`kim_moriya_intersection_control_grid_convention.md`](kim_moriya_intersection_control_grid_convention.md) — Intersection SCR control-window convention. `CONVENTION_SPECIFIED`. Both species-local coordinates required. Minority remapped exits `IG-EDGE-Q` / `IG-EDGE-W` / `IG-CORNER` remain `outside SCR control`. `plausibility_only`. `physics_sc_claimed=false`
 39. [`q_wt1_diagnostic_boundary_review.md`](q_wt1_diagnostic_boundary_review.md) — Q-WT1 Ward–Takahashi diagnostic boundary review. `Q_WT1_REVIEW_OPEN`. `q=0` reject, `q_floor`, and intersection labels are not Goldstone or WT closure. Q-WT1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
+40. [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) — Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review. `Q_FE1_FE3_REVIEW_OPEN`. Q-Fe1, Q-Fe2, and Q-Fe3 remain OPEN. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -196,3 +198,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The non-physics governance closure review separates closed T1 scope, deferred AUTH-K3, and remaining T2 / T3 holds. It does not close AUTH tickets, physics Q-items, or PHYSICS / SC.
 - The Kim–Moriya intersection SCR control-grid convention requires both species-local coordinates inside the adopted window. It does not relabel minority remapped exits or smoke seeds as SCR-controlled, close Q-Fe1 or Q-μ, or raise PHYSICS / SC.
 - The Q-WT1 diagnostic boundary review records why `q=0` reject, `q_floor`, and intersection labels are not Goldstone or Ward–Takahashi closure. It does not close Q-WT1, other physics Q-items, or PHYSICS / SC.
+- The Q-Fe1–Q-Fe3 seed boundary review keeps polarization, Fe mass source, and Hodge density seed as separate OPEN holdings. It does not close those tickets, other physics Q-items, or PHYSICS / SC.
