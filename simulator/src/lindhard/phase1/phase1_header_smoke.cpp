@@ -11,7 +11,10 @@
 #include "mosaiq/lindhard/phase1/DxEqC.hpp"
 #include "mosaiq/lindhard/phase1/FeJelliumState.hpp"
 #include "mosaiq/lindhard/phase1/HedinKernelView.hpp"
+#include "mosaiq/lindhard/phase1/HedinLoop.hpp"
+#include "mosaiq/lindhard/phase1/HedinParquetSmoke.hpp"
 #include "mosaiq/lindhard/phase1/KbeBoundary.hpp"
+#include "mosaiq/lindhard/phase1/ParquetContinuum.hpp"
 #include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 #include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/Phase1Guards.hpp"
@@ -53,6 +56,10 @@ int phase1_header_smoke()
     const auto kernel = make_hedin_kernel_view(
         triad, triad, triad, triad, SpinChannel::Majority, 0.0);
     (void)kernel.slot(HedinSlot::P);
+    HedinLoopOptions hedin_opts{};
+    ParquetContinuumOptions parquet_opts{};
+    (void)hedin_opts.alpha;
+    (void)parquet_opts.lambda;
 
     const FeJelliumState fe = make_fe_jellium_state(0.1, 0.0, 0.0);
     (void)fe.k_f_majority();
