@@ -9,6 +9,7 @@
 #include "mosaiq/lindhard/phase1/KbeBoundary.hpp"
 #include "mosaiq/lindhard/phase1/Phase1Guards.hpp"
 #include "mosaiq/lindhard/phase1/SpinChannelMap.hpp"
+#include "physics/Constants.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -69,6 +70,22 @@ int main()
 
     const double n = number_density_from_rs(hodge_bcc_fe_rs_seed);
     const FeJelliumState fe = make_fe_jellium_state(n, 0.05, 0.0);
+    const double k_from_rs =
+        mosaiq::constants::fermi_wavevector_from_rs(hodge_bcc_fe_rs_seed);
+    require(std::abs(fe.k_f_majority() -
+                     FeJelliumState::fermi_wavevector_from_spin_density(
+                         fe.n_majority())) < 1.0e-14,
+            "k_F majority comes from spin density");
+    require(std::abs(fe.k_f_minority() -
+                     FeJelliumState::fermi_wavevector_from_spin_density(
+                         fe.n_minority())) < 1.0e-14,
+            "k_F minority comes from spin density");
+    require(std::abs(fe.k_f_majority() - fe.k_f_minority()) > 1.0e-8,
+            "polarized k_F majority and minority stay split");
+    require(std::abs(fe.k_f_majority() - k_from_rs) > 1.0e-8,
+            "fermi_wavevector_from_rs is not used as k_F majority");
+    require(std::abs(fe.k_f_minority() - k_from_rs) > 1.0e-8,
+            "fermi_wavevector_from_rs is not used as k_F minority");
     constexpr double Delta = 0.10;
     constexpr double q_abs = 0.20;
     const auto phase1_chi =
