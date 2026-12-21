@@ -48,6 +48,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review | [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) |
 | Q-N1 continuum Parquet definition boundary review | [`q_n1_continuum_parquet_boundary_review.md`](q_n1_continuum_parquet_boundary_review.md) |
 | Q-EP1 Migdal and dual-omega scale boundary review | [`q_ep1_migdal_dual_omega_boundary_review.md`](q_ep1_migdal_dual_omega_boundary_review.md) |
+| Q-μ full low-T ladder boundary review | [`q_mu_full_low_t_ladder_boundary_review.md`](q_mu_full_low_t_ladder_boundary_review.md) |
 | Non-physics governance closure review | [`non_physics_governance_closure_review.md`](non_physics_governance_closure_review.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
@@ -157,6 +158,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 40. [`q_fe1_fe3_seed_boundary_review.md`](q_fe1_fe3_seed_boundary_review.md) — Q-Fe1–Q-Fe3 polarization, mass-source, and density-seed boundary review. `Q_FE1_FE3_REVIEW_OPEN`. Q-Fe1, Q-Fe2, and Q-Fe3 remain OPEN. `plausibility_only`. `physics_sc_claimed=false`
 41. [`q_n1_continuum_parquet_boundary_review.md`](q_n1_continuum_parquet_boundary_review.md) — Q-N1 continuum Parquet definition boundary review. `Q_N1_REVIEW_OPEN`. S8 algebraic residuals are not a definition close. Q-N1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
 42. [`q_ep1_migdal_dual_omega_boundary_review.md`](q_ep1_migdal_dual_omega_boundary_review.md) — Q-EP1 Migdal and dual-omega scale boundary review. `Q_EP1_REVIEW_OPEN`. `K_ep=0`. Dual-ω recorded only. Q-EP1 remains OPEN. `plausibility_only`. `physics_sc_claimed=false`
+43. [`q_mu_full_low_t_ladder_boundary_review.md`](q_mu_full_low_t_ladder_boundary_review.md) — Q-μ full low-T ladder boundary review. `Q_MU_LADDER_REVIEW_HOLD`. Pre-block and `T=0` numeric run are not a full ladder pass. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -205,3 +207,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Q-Fe1–Q-Fe3 seed boundary review keeps polarization, Fe mass source, and Hodge density seed as separate OPEN holdings. It does not close those tickets, other physics Q-items, or PHYSICS / SC.
 - The Q-N1 continuum Parquet definition boundary review keeps S8 algebraic residuals distinct from the jellium-bubble definition ticket. It does not close Q-N1, other physics Q-items, or PHYSICS / SC.
 - The Q-EP1 Migdal and dual-omega scale boundary review keeps `K_ep=0` and the recorded ion dual-ω scale distinct from Migdal or SC closure. It does not close Q-EP1, other physics Q-items, or PHYSICS / SC.
+- The Q-μ full low-T ladder boundary review keeps the Q-μ1–Q-μ7 pre-block and the `T=0` numeric run distinct from a full ladder pass. It does not promote Q-μ, close other physics Q-items, or raise PHYSICS / SC.
