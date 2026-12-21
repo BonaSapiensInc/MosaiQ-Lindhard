@@ -8,6 +8,8 @@
 
 ## 1. MosaiQ-Keldysh is read-only
 
+`MosaiQ-Lindhard` and `MosaiQ-Keldysh` are **strictly separate projects**. Cross-project invocation is limited to explicit external calls and contracts. Implicit sharing of sources, headers, meshes, artifacts, or physics objects is forbidden.
+
 The neighboring repository `/Users/igkim/Developments/MosaiQ-Keldysh` is a **strict read-only reference checkpoint**.
 
 | Item | Locked value |
@@ -36,7 +38,20 @@ Do not include or link Keldysh `src/` into a Lindhard Phase 1 target. Header cop
 Allowed: existence check, `stat`, `shasum -a 256`.  
 Forbidden: content change, permission change, mtime change, using a copy as a production input, resealing after a hash mismatch.
 
-Port runs do not open Dual-Res. `lindhard_jellium_dual_used` is locked at **0**. Every path that would set this bit to 1 is AUTH-K1.
+Port runs do not open Dual-Res. `lindhard_jellium_dual_used` is locked at **0**. `dualres_reads` is locked at **0**. Sealed Dual-Res artifacts stay read-only audit anchors. Every path that would set `lindhard_jellium_dual_used` to 1 is AUTH-K1.
+
+### 2.1 Dual-Res vs. two-fermion jellium (non-equivalence)
+
+In `MosaiQ-Keldysh`, **Dual-Res** denotes separate k-mesh resolution across all-electron **core**, **core-valence**, and **valence** electronic states.
+
+A **two-fermion jellium** port in `MosaiQ-Lindhard` is **not** equivalent to Dual-Res. It does not replace, supersede, or stand in for all-electron core / core-valence / valence k-mesh separation.
+
+Binding rules:
+
+- Do not conflate Dual-Res with a two-fermion jellium model.
+- Do not claim two-fermion jellium as a substitute for Dual-Res.
+- Do not treat continuum Fe jellium majority/minority channels, Lindhard Dual-Res language, or Phase 1 smokes as all-electron Dual-Res k-mesh separation.
+- Dual-Res names, seals, and `Π₄` objects remain Keldysh-owned. Lindhard may cite the seal as a read-only audit anchor only.
 
 ---
 
@@ -54,6 +69,8 @@ Port runs do not open Dual-Res. `lindhard_jellium_dual_used` is locked at **0**.
 | Stage 0 card §1 | Reopening forbidden |
 | Production ion mass | Keep `PlasmaContext` default `1836.15267343`. Fe mass is owned only by the Phase 1 context |
 | Public bridge | `mosaiq::lindhard` (`CausalPrimitives`) contract unchanged |
+| Project boundary | `MosaiQ-Lindhard` and `MosaiQ-Keldysh` stay strictly separate. Cross-project invocation is limited to explicit external calls and contracts |
+| Dual-Res meaning | Dual-Res is Keldysh all-electron core / core-valence / valence k-mesh separation. Two-fermion jellium is not Dual-Res and is not a substitute |
 
 ---
 

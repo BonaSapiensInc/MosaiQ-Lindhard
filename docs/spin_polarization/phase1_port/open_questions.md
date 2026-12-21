@@ -12,7 +12,7 @@ Current checkpoint `b6a6be91`: `authorized=0`, AUTH=NONE. The items below must n
 
 | ID | Item | Reason | Status |
 |----|------|--------|--------|
-| **AUTH-K1** | Every path that would set `lindhard_jellium_dual_used` to 1 | Locked. Dual-Res / jellium dual use | OPEN. Held value 0 |
+| **AUTH-K1** | Every path that would set `lindhard_jellium_dual_used` to 1 | Locked. Dual-Res / jellium dual use. Two-fermion jellium is not Dual-Res | OPEN. Held value 0. `dualres_reads=0` |
 | **AUTH-K2** | Consumption beyond a Dual-Res `a72071c7…` read, recomputation, reseal | Seal is RO | OPEN |
 | **AUTH-K3** | Injecting Lindhard Hedin-loop results into Keldysh `src/` | Modification of the reference repository | OPEN |
 | **AUTH-K4** | Filling `chi_spin_retarded` with a jellium spin response | Explicitly forbidden by the Stage design | OPEN |
@@ -28,6 +28,16 @@ Current checkpoint `b6a6be91`: `authorized=0`, AUTH=NONE. The items below must n
 Intra-Lindhard smoke records are design-possible without Keldysh AUTH. The tickets above become required the moment those results are placed into a Keldysh physics slot.
 
 Close condition: the corresponding AUTH is stated explicitly by the user, and the scope matches the ticket ID. A memo, report, or smoke pass does not close a ticket.
+
+### 1.1 Project separation and Dual-Res non-equivalence
+
+`MosaiQ-Lindhard` and `MosaiQ-Keldysh` are strictly separate projects. Cross-project invocation is limited to explicit external calls and contracts.
+
+In `MosaiQ-Keldysh`, Dual-Res refers to separate k-meshes for all-electron **core**, **core-valence**, and **valence** states. A two-fermion jellium model in `MosaiQ-Lindhard` must not be conflated with Dual-Res and must not be claimed as a substitute for that k-mesh separation.
+
+Sealed Dual-Res artifacts remain read-only audit anchors: `lindhard_jellium_dual_used=0`, `dualres_reads=0`.
+
+This lock is not an AUTH close. AUTH-K1 and AUTH-K2 stay OPEN.
 
 ---
 
@@ -93,6 +103,7 @@ This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species r
 | Q-WT1 | Continuum WT `q=0` limit and `q_floor` | Design together with the Stage 0 `q=0` ban |
 | Q-EP1 | Fe ion dual-ω window | Phase 1 default is Migdal on the electron window. dual-ω is recorded only |
 | Q-BR1 | Local Keldysh `origin/main` `ba90e76` vs checkpoint `b6a6be91` | The reference is `b6a6be91`. Ignore the dirty tree |
+| Q-DR1 | Whether a two-fermion jellium port can stand in for Dual-Res | Locked no. Dual-Res is Keldysh all-electron core / core-valence / valence k-mesh separation. See §1.1 |
 
 ---
 
@@ -101,4 +112,6 @@ This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species r
 - Issuing AUTH tickets
 - Declaring a full low-T ladder pass from the Q-μ pre-block record alone
 - PHYSICS / SC / Dual-Res usage claims
+- Conflating two-fermion jellium with Dual-Res, or claiming jellium as a Dual-Res substitute
+- Cross-project invocation outside explicit external calls and contracts
 - Writes to Keldysh

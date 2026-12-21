@@ -17,7 +17,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Port summary · eight steps · index | This file |
 | M0–M4 roadmap · gates · promotion rules | [`roadmap.md`](roadmap.md) |
 | Grok Build implementation-plan report (original record) | [`grok_port_report.md`](grok_port_report.md) |
-| Keldysh RO · Dual-Res seal · `dual_used=0` · label firewall | [`governance_lock.md`](governance_lock.md) |
+| Keldysh RO · Dual-Res seal · Dual-Res vs two-fermion jellium non-equivalence · `dual_used=0` · `dualres_reads=0` · label firewall | [`governance_lock.md`](governance_lock.md) |
 | FP64 default · binary64/128/256 · `uint64_t limbs[4]` | [`kk_precision_ladder.md`](kk_precision_ladder.md) |
 | AUTH tickets · low-T sweep `ω≈μ` pre-block | [`open_questions.md`](open_questions.md) |
 | M1 CTest gates · `λ=0` smoke record | [`m1_ctest_gates_record.md`](m1_ctest_gates_record.md) |
@@ -42,7 +42,9 @@ Facts confirmed in the current tree:
 - `DX=C` lives in `Berezinian.hpp` / `LinalgUtils.hpp`. LDLT failure falls back to LU, with an `iη` shield.
 - Keldysh checkpoint `b6a6be91` is read-only. `TriadSpan` / `HedinKernelView` / `KbeBoundary` / `UnpackedFP256` are absent from both source trees.
 - Dual-Res seal `a72071c7…8f3b6`, mode `0o444`, mtime `2026-11-18 23:03:58 KST`.
-- `lindhard_jellium_dual_used=0`. `src/quarkyon/` is absent.
+- `lindhard_jellium_dual_used=0`. `dualres_reads=0`. `src/quarkyon/` is absent.
+- `MosaiQ-Lindhard` and `MosaiQ-Keldysh` are strictly separate projects. Cross-project invocation is limited to explicit external calls and contracts.
+- In `MosaiQ-Keldysh`, Dual-Res denotes separate k-mesh resolution across all-electron **core**, **core-valence**, and **valence** electronic states. A two-fermion jellium model in `MosaiQ-Lindhard` is not Dual-Res and is not a substitute for that k-mesh separation.
 
 What the port will add (only after an implementation directive):
 
@@ -53,7 +55,7 @@ What the port will add (only after an implementation directive):
 - Convergence labels kept apart: `α=0.35` SK Hedin baseline vs `α=1.0` Outer/Parquet smoke (`r_schur ~ 1e-15`). Smoke results are not promoted to Physics SC.
 - KK production default FP64. Ladder audits use binary128/256. Auto-promote is blocked.
 
-Out of scope for the port: Keldysh edits, Dual-Res consumption, 676 Device Outer port, `src/quarkyon/`, Wigner–Moyal time axis, `norb==8` lock, widening `evaluate_lindhard`, filling `chi_spin_retarded`.
+Out of scope for the port: Keldysh edits, Dual-Res consumption, treating two-fermion jellium as Dual-Res, 676 Device Outer port, `src/quarkyon/`, Wigner–Moyal time axis, `norb==8` lock, widening `evaluate_lindhard`, filling `chi_spin_retarded`. Cross-project calls stay on explicit external boundaries.
 
 ---
 
@@ -94,7 +96,9 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 ## 4. Non-claims
 
 - Not PHYSICS PASS / SC / Parquet SC / Transfer land.
-- Dual-Res unused. `lindhard_jellium_dual_used=0`.
+- Dual-Res unused. `lindhard_jellium_dual_used=0`. `dualres_reads=0`. Sealed Dual-Res artifacts stay read-only audit anchors.
+- Two-fermion jellium is not Dual-Res and does not replace or supersede all-electron core / core-valence / valence k-mesh separation.
+- `MosaiQ-Lindhard` and `MosaiQ-Keldysh` remain strictly separate. Cross-project invocation is limited to explicit external calls and contracts.
 - No 676 Outer port. No `quarkyon`. No Wigner–Moyal. No `norb==8`.
 - No edits to Keldysh files, history, baselines, or the sealed Dual-Res artifact.
 - This document set alone does not open `src/` / `tests/` / CMake.
