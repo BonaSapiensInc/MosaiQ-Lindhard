@@ -35,6 +35,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
 | T1 boundary approval record | [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) |
+| T1 verification and re-check procedure | [`t1_verification_and_recheck_procedure.md`](t1_verification_and_recheck_procedure.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -112,6 +113,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 18. [`input_and_residual_criteria.md`](input_and_residual_criteria.md) — Input and residual criteria. Q-Fe1–Q-Fe3 / Q-N1 / Q-WT1 / Q-EP1 OPEN. Residuals unmerged. `physics_sc_claimed=false`
 19. [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) — T1 boundary approval request for AUTH-K1 and AUTH-K11 only. `REQUEST_AWAITING_USER_APPROVAL`. AUTH-K1 / AUTH-K11 OPEN. `physics_sc_claimed=false`
 20. [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) — T1 boundary approval record for AUTH-K1 and AUTH-K11 only. `USER_APPROVED_PENDING_CLOSE_EVIDENCE`. AUTH-K1 / AUTH-K11 OPEN. `physics_sc_claimed=false`
+21. [`t1_verification_and_recheck_procedure.md`](t1_verification_and_recheck_procedure.md) — T1 schema / manifest verification log and post-exchange re-check procedure. `PROCEDURE_SPECIFIED`. AUTH-K1 / AUTH-K11 OPEN. Does not auto-close. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -138,3 +140,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The input and residual criteria note keeps named Q items OPEN and residuals unmerged. It is not SC and not a full low-T ladder pass.
 - The T1 boundary approval request asks for later user approval of AUTH-K1 and AUTH-K11 only. It does not issue AUTH, ingest into Keldysh, or close AUTH-K1–AUTH-K12.
 - The T1 boundary approval record captures explicit user approval of AUTH-K1 and AUTH-K11 only. It does not close those tickets, perform a live manifest exchange, ingest into Keldysh, or close AUTH-K1–AUTH-K12.
+- The T1 verification and re-check procedure specifies remaining close evidence. It does not execute a live exchange, auto-close AUTH-K1 or AUTH-K11, or open AUTH-K3, T2, or T3.
