@@ -64,6 +64,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Q-Fe1 polarization, exchange-splitting, and occupancy input convention | [`q_fe1_polarization_input_convention.md`](q_fe1_polarization_input_convention.md) |
 | Q-WT1 continuum Ward–Takahashi `q→0` limit and `q_floor` design review | [`q_wt1_ward_takahashi_design_review.md`](q_wt1_ward_takahashi_design_review.md) |
 | Q-N1 continuum Parquet `s/t/u` jellium-bubble design review | [`q_n1_continuum_parquet_design_review.md`](q_n1_continuum_parquet_design_review.md) |
+| Q-EP1 Migdal window and dual-omega scale design review | [`q_ep1_migdal_dual_omega_design_review.md`](q_ep1_migdal_dual_omega_design_review.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -169,6 +170,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 46. [`q_fe1_polarization_input_convention.md`](q_fe1_polarization_input_convention.md) — Q-Fe1 polarization, exchange-splitting, and occupancy input convention. `Q_FE1_INPUT_CONVENTION_DOC_ONLY`. `ζ`, `Δ`, and occupancy remain caller inputs. Smoke seeds are not measured Fe moments. `plausibility_only`. `physics_sc_claimed=false`
 47. [`q_wt1_ward_takahashi_design_review.md`](q_wt1_ward_takahashi_design_review.md) — Q-WT1 continuum Ward–Takahashi `q→0` limit and `q_floor` design review. `Q_WT1_DESIGN_REVIEW_OPEN`. Q-WT1 remains OPEN. WT projection stays off. `plausibility_only`. `physics_sc_claimed=false`
 48. [`q_n1_continuum_parquet_design_review.md`](q_n1_continuum_parquet_design_review.md) — Q-N1 continuum Parquet `s/t/u` jellium-bubble design review. `Q_N1_DESIGN_REVIEW_OPEN`. Q-N1 remains OPEN. Algebraic residuals are not a definition close. `plausibility_only`. `physics_sc_claimed=false`
+49. [`q_ep1_migdal_dual_omega_design_review.md`](q_ep1_migdal_dual_omega_design_review.md) — Q-EP1 Migdal window and dual-omega scale design review. `Q_EP1_DESIGN_REVIEW_OPEN`. Q-EP1 remains OPEN. `K_ep=0`. Dual-ω recorded only. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -223,3 +225,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Q-Fe1 polarization input convention records `ζ`, `Δ`, and occupancy as caller inputs in this document only. It does not edit the live Q ledger, plant measured Fe moments, close Q-N1 / Q-WT1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
 - The Q-WT1 Ward–Takahashi design review keeps Q-WT1 OPEN and WT projection off. It does not treat the Stage 0 `q=0` ban, `q_floor`, or `omega_near_mu_blocked` as the continuum `q→0` limit, close Q-N1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
 - The Q-N1 continuum Parquet design review keeps Q-N1 OPEN and names jellium-bubble definition prerequisites. It does not treat `SMOKE_OUTER_PARQUET` algebraic residuals as Parquet SC, open a 676 Outer port or `norb==8` lock, issue AUTH-K6, close Q-WT1 / Q-EP1, promote Q-μ, or raise PHYSICS / SC.
+- The Q-EP1 Migdal dual-omega design review keeps Q-EP1 OPEN, `K_ep=0`, and dual-ω recorded only. It does not mix electron and ion ω windows, treat SCR labels or Q-μ overlap logs as the ion dual-ω window, close Q-WT1 / Q-N1, promote Q-μ, or raise PHYSICS / SC.
