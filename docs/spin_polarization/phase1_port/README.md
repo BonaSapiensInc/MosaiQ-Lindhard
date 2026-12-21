@@ -35,6 +35,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | Kim–Moriya comparison procedure | [`kim_moriya_comparison_procedure.md`](kim_moriya_comparison_procedure.md) |
 | Kim–Moriya Gate 1–5 audit record | [`kim_moriya_gate_audit_record.md`](kim_moriya_gate_audit_record.md) |
 | Kim–Moriya comparison run protocol | [`kim_moriya_comparison_run_protocol.md`](kim_moriya_comparison_run_protocol.md) |
+| Kim–Moriya SCR control grid specification | [`kim_moriya_scr_control_grid_spec.md`](kim_moriya_scr_control_grid_spec.md) |
 | Input and residual criteria | [`input_and_residual_criteria.md`](input_and_residual_criteria.md) |
 | T1 boundary approval request | [`t1_boundary_approval_request.md`](t1_boundary_approval_request.md) |
 | T1 boundary approval record | [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) |
@@ -129,6 +130,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 26. [`kim_moriya_comparison_procedure.md`](kim_moriya_comparison_procedure.md) — Non-executing Kim–Moriya comparison procedure. `PROCEDURE_SPECIFIED`. Not a comparison result. `physics_sc_claimed=false`
 27. [`kim_moriya_gate_audit_record.md`](kim_moriya_gate_audit_record.md) — Non-running sequential Kim–Moriya Gate 1–5 audit. `AUDIT_RECORDED`. Not a comparison result. `physics_sc_claimed=false`
 28. [`kim_moriya_comparison_run_protocol.md`](kim_moriya_comparison_run_protocol.md) — Pre-execution Kim–Moriya comparison run protocol. `PROTOCOL_SPECIFIED`. No run executed. `plausibility_only`. `physics_sc_claimed=false`
+29. [`kim_moriya_scr_control_grid_spec.md`](kim_moriya_scr_control_grid_spec.md) — Draft SCR control grid for `KM-COMPARISON-RUN-PROTOCOL-001`. Candidate `q_c` / `ω_c` / `|ζ|`. Smoke seeds remain `outside SCR control`. `plausibility_only`. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -163,3 +165,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The Kim–Moriya comparison procedure is a non-executing audit map. It is not a comparison result, not Moriya SCR closure, and not AUTH close.
 - The Kim–Moriya Gate 1–5 audit record walks existing specs and records only. It is not a comparison run, not Moriya SCR closure, and not AUTH close.
 - The Kim–Moriya comparison run protocol specifies a future separately authorized run. It does not execute that run, claim Kim–Moriya agreement, or raise PHYSICS / SC.
+- The Kim–Moriya SCR control grid spec is a draft candidate window. It does not execute a comparison, move smoke seeds inside SCR control, or claim Moriya SCR closure.
