@@ -8,26 +8,28 @@
 
 ## 1. AUTH tickets (Keldysh)
 
-Current checkpoint `b6a6be91`: `authorized=0`, AUTH=NONE. The items below must not proceed on the Lindhard port alone; they require a **separate AUTH** on the Keldysh side. Do not attempt them until the ticket opens.
+Current checkpoint `b6a6be91`: `authorized=0`, AUTH=NONE. The items below are **external-contract** or **Keldysh-internal** tickets. They must not proceed on the Lindhard port alone; they require a **separate AUTH**. Do not attempt them until the ticket opens.
+
+`lindhard_jellium_dual_used=1` is **not** an AUTH ticket. It remains a permanent non-equivalence guard: two-fermion jellium is not Dual-Res. Held values stay `lindhard_jellium_dual_used=0` and `dualres_reads=0`.
 
 | ID | Item | Reason | Status |
 |----|------|--------|--------|
-| **AUTH-K1** | Every path that would set `lindhard_jellium_dual_used` to 1 | Locked. Dual-Res / jellium dual use. Two-fermion jellium is not Dual-Res | OPEN. Held value 0. `dualres_reads=0` |
-| **AUTH-K2** | Consumption beyond a Dual-Res `a72071c7…` read, recomputation, reseal | Seal is RO | OPEN |
-| **AUTH-K3** | Injecting Lindhard Hedin-loop results into Keldysh `src/` | Modification of the reference repository | OPEN |
-| **AUTH-K4** | Filling `chi_spin_retarded` with a jellium spin response | Explicitly forbidden by the Stage design | OPEN |
-| **AUTH-K5** | Setting `spin_polarized` metadata to 1 and opening the KBE `n_spin=1` path | Currently 0. Owned by Keldysh | OPEN |
-| **AUTH-K6** | Connecting 676 Device Outer / Dual-Res `Π₄` to Lindhard | Port forbidden + Keldysh production path | OPEN |
-| **AUTH-K7** | Reapplying `Π₄` `spin_degeneracy=2` onto spin blocks | Stage 1 `g_s` ownership | OPEN |
-| **AUTH-K8** | Claims related to PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` | Checkpoint stamps | OPEN |
-| **AUTH-K9** | `src/quarkyon/` or a Doc 30 module | Design-Only | OPEN |
-| **AUTH-K10** | Doc 31 Propagator Transfer land, Hodge embed | Design-Only | OPEN |
-| **AUTH-K11** | CMake change so Keldysh links the new Phase 1 headers | Change of the sibling consumption contract | OPEN |
-| **AUTH-K12** | Re-running `22_38_*` AUTH-gated live execute | After the deadline, AUTH=NONE | OPEN |
+| **AUTH-K1** | External contract and artifact boundary changes | Separate from `lindhard_jellium_dual_used=1`, which remains a permanent non-equivalence guard | OPEN |
+| **AUTH-K2** | Lifecycle changes beyond read-only inspection for the sealed Dual-Res artifact | Seal `a72071c7…8f3b6`, mode `0o444`, all-electron core / core-valence / valence k-mesh provenance | OPEN |
+| **AUTH-K3** | Explicit external ingest of Lindhard outputs or smokes into Keldysh | No direct source injection into Keldysh `src/` | OPEN |
+| **AUTH-K4** | Spin-channel ownership changes for Keldysh `chi_spin_retarded` | Currently owned by Keldysh / Stage design. Jellium fill remains forbidden | OPEN |
+| **AUTH-K5** | Opening Keldysh `spin_polarized=1` and KBE `n_spin=1` | Currently 0. Owned by Keldysh | OPEN |
+| **AUTH-K6** | Explicit external comparison or benchmark contracts between `Π₄` / 676 and Lindhard smokes | Separate from the 676 / Dual-Res `Π₄` porting prohibition | OPEN |
+| **AUTH-K7** | Spin-block `spin_degeneracy=2` reapplication policy changes | Stage 1 `g_s` ownership | OPEN |
+| **AUTH-K8** | Top-level PHYSICS PASS / `gaps_closed` / `production_d_pi_closed_claimed` promotion | Checkpoint stamps | OPEN |
+| **AUTH-K9** | Initiating `src/quarkyon/` or Doc 30 modules | Design-Only | OPEN |
+| **AUTH-K10** | Initiating Doc 31 propagator transfer or Hodge embed | Design-Only | OPEN |
+| **AUTH-K11** | Artifact / schema manifest exchange for external contract verification | Explicitly excludes direct CMake linking of Lindhard Phase 1 headers into Keldysh | OPEN |
+| **AUTH-K12** | New AUTH-gated live runs beyond the sealed `0o444` artifact | After the deadline, AUTH=NONE. The sealed artifact stays read-only | OPEN |
 
-Intra-Lindhard smoke records are design-possible without Keldysh AUTH. The tickets above become required the moment those results are placed into a Keldysh physics slot.
+Intra-Lindhard smoke records are design-possible without Keldysh AUTH. The tickets above become required the moment those results enter an external contract, a Keldysh ingest, or a Keldysh physics slot.
 
-Close condition: the corresponding AUTH is stated explicitly by the user, and the scope matches the ticket ID. A memo, report, or smoke pass does not close a ticket.
+Close condition: the corresponding AUTH is stated explicitly by the user, the scope matches the ticket ID, and an approval record is filled from the template in §1.2. A memo, report, smoke pass, or blank template does not close a ticket.
 
 ### 1.1 Project separation and Dual-Res non-equivalence
 
@@ -37,7 +39,37 @@ In `MosaiQ-Keldysh`, Dual-Res refers to separate k-meshes for all-electron **cor
 
 Sealed Dual-Res artifacts remain read-only audit anchors: `lindhard_jellium_dual_used=0`, `dualres_reads=0`.
 
-This lock is not an AUTH close. AUTH-K1 and AUTH-K2 stay OPEN.
+This lock is not an AUTH close. AUTH-K1 and AUTH-K2 stay OPEN. `lindhard_jellium_dual_used=1` is outside the AUTH table: it remains a permanent non-equivalence guard.
+
+### 1.2 AUTH Approval Record Template
+
+A filled record is evidence of a stated AUTH. It does not by itself authorize PHYSICS / SC, Dual-Res consumption, or `lindhard_jellium_dual_used=1`. `physics_sc_claimed` on the record stays `false`.
+
+```text
+ticket_id:
+track:                 # T1 | T2 | T3 | T4
+scope:
+checkpoint_sha:        # Keldysh reference b6a6be91da0430a487e3dbe306dab7888469d7fe
+artifact_sha256:       # Dual-Res a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6 when the ticket touches the seal
+run_id_or_expiry:
+approved_by:
+date_kst:
+physics_sc_claimed: false
+notes:
+```
+
+| Field | Content |
+|-------|---------|
+| `ticket_id` | One of `AUTH-K1` … `AUTH-K12` |
+| `track` | One of `T1`, `T2`, `T3`, `T4` |
+| `scope` | Exact authorized action. Must not silently widen the ticket |
+| `checkpoint_sha` | Keldysh checkpoint used as the reference |
+| `artifact_sha256` | Sealed Dual-Res hash when the ticket inspects or cites the artifact; otherwise `n/a` |
+| `run_id_or_expiry` | Run identifier or expiry. AUTH-K12 requires a live-run id distinct from the sealed artifact |
+| `approved_by` | Explicit approver. A smoke pass is not an approver |
+| `date_kst` | Approval date in KST |
+| `physics_sc_claimed` | Always `false` on this template |
+| `notes` | Residuals, non-claims, and remaining OPEN tickets |
 
 ---
 
@@ -109,9 +141,11 @@ This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species r
 
 ## 4. What this file does not authorize
 
-- Issuing AUTH tickets
+- Issuing AUTH tickets, or treating a filled approval template as an issued AUTH
+- Setting `lindhard_jellium_dual_used=1`
 - Declaring a full low-T ladder pass from the Q-μ pre-block record alone
 - PHYSICS / SC / Dual-Res usage claims
 - Conflating two-fermion jellium with Dual-Res, or claiming jellium as a Dual-Res substitute
 - Cross-project invocation outside explicit external calls and contracts
+- Direct source injection into Keldysh, or direct CMake linking of Lindhard Phase 1 headers into Keldysh
 - Writes to Keldysh
