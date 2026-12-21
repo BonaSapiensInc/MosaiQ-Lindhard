@@ -38,6 +38,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | T1 verification and re-check procedure | [`t1_verification_and_recheck_procedure.md`](t1_verification_and_recheck_procedure.md) |
 | T1 `jsonl_manifest_v1` artifact | [`t1_jsonl_manifest_v1.jsonl`](t1_jsonl_manifest_v1.jsonl) |
 | T1 manifest verification log | [`t1_manifest_verification_log.md`](t1_manifest_verification_log.md) |
+| T1 boundary close record | [`t1_boundary_close_record.md`](t1_boundary_close_record.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -117,6 +118,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 20. [`t1_boundary_approval_record.md`](t1_boundary_approval_record.md) — T1 boundary approval record for AUTH-K1 and AUTH-K11 only. `USER_APPROVED_PENDING_CLOSE_EVIDENCE`. AUTH-K1 / AUTH-K11 OPEN. `physics_sc_claimed=false`
 21. [`t1_verification_and_recheck_procedure.md`](t1_verification_and_recheck_procedure.md) — T1 schema / manifest verification log and post-exchange re-check procedure. `PROCEDURE_SPECIFIED`. AUTH-K1 / AUTH-K11 OPEN. Does not auto-close. `physics_sc_claimed=false`
 22. [`t1_manifest_verification_log.md`](t1_manifest_verification_log.md) — T1 `jsonl_manifest_v1` verification log and post-exchange re-check. Artifact [`t1_jsonl_manifest_v1.jsonl`](t1_jsonl_manifest_v1.jsonl). PASS, exit `0`. AUTH-K1 / AUTH-K11 OPEN. Not auto-closed. `physics_sc_claimed=false`
+23. [`t1_boundary_close_record.md`](t1_boundary_close_record.md) — Explicit user close of AUTH-K1 and AUTH-K11 only, within approved boundary scope. AUTH-K3 / T2 / T3 remain unclosed. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -145,3 +147,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The T1 boundary approval record captures explicit user approval of AUTH-K1 and AUTH-K11 only. It does not close those tickets, perform a live manifest exchange, ingest into Keldysh, or close AUTH-K1–AUTH-K12.
 - The T1 verification and re-check procedure specifies remaining close evidence. It does not execute a live exchange, auto-close AUTH-K1 or AUTH-K11, or open AUTH-K3, T2, or T3.
 - The T1 manifest verification log records a Lindhard-local `jsonl_manifest_v1` validation and post-exchange re-check. It does not auto-close AUTH-K1 or AUTH-K11, ingest into Keldysh, or open AUTH-K3, T2, or T3.
+- The T1 boundary close record captures explicit user close of AUTH-K1 and AUTH-K11 only. It does not close AUTH-K3, T2, or T3, ingest into Keldysh, or claim PHYSICS / SC.
