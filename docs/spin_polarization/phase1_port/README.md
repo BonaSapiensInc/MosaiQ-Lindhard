@@ -28,6 +28,7 @@ The existing **Phase 1** in the Lindhard documentation is the two-component plas
 | T2 spin/channel ownership audit note | [`t2_spin_channel_ownership_note.md`](t2_spin_channel_ownership_note.md) |
 | T2 spin-channel contract draft | [`t2_spin_channel_contract_draft.md`](t2_spin_channel_contract_draft.md) |
 | Remaining gates and pre-implementation checklist | [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) |
+| S5–S8 regression smoke verification note | [`s5_s8_regression_smoke_note.md`](s5_s8_regression_smoke_note.md) |
 | Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
 | Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
 | Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
@@ -98,6 +99,7 @@ After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](road
 11. [`t2_spin_channel_ownership_note.md`](t2_spin_channel_ownership_note.md) — T2 spin/channel ownership audit. AUTH-K4 / AUTH-K5 / AUTH-K7 OPEN. `physics_sc_claimed=false`
 12. [`t2_spin_channel_contract_draft.md`](t2_spin_channel_contract_draft.md) — T2 spin-channel contract draft. `DRAFT_AWAITING_AUTH`. AUTH-K4 / AUTH-K5 / AUTH-K7 OPEN. `physics_sc_claimed=false`
 13. [`remaining_gates_and_preimpl_checklist.md`](remaining_gates_and_preimpl_checklist.md) — Remaining OPEN gates AUTH-K6 / K8 / K9 / K10 / K12 and the S1–S8 pre-implementation lock checklist. `physics_sc_claimed=false`
+14. [`s5_s8_regression_smoke_note.md`](s5_s8_regression_smoke_note.md) — S5–S8 regression smoke verification. OFF 25/25, ON 31/31. `physics_sc_claimed=false`
 
 Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
 
@@ -117,3 +119,4 @@ Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only f
 - The T2 note is a read-only audit. It does not close AUTH-K4, AUTH-K5, or AUTH-K7, and it does not authorize `src/` or `tests/` edits.
 - The T2 contract draft is not a live Keldysh ingest and does not close AUTH-K4, AUTH-K5, or AUTH-K7.
 - The remaining-gates checklist does not close AUTH-K6, AUTH-K8, AUTH-K9, AUTH-K10, or AUTH-K12, and it does not authorize S1–S8 code work or SC closure.
+- The S5–S8 regression smoke note is an engineering re-run record. It does not promote those smokes to PHYSICS / SC and does not close AUTH-K1–AUTH-K12.
