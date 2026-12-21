@@ -29,7 +29,7 @@ Current checkpoint `b6a6be91`: `authorized=0`, AUTH=NONE. The items below are **
 
 Intra-Lindhard smoke records are design-possible without Keldysh AUTH. The tickets above become required the moment those results enter an external contract, a Keldysh ingest, or a Keldysh physics slot.
 
-Close condition: the corresponding AUTH is stated explicitly by the user, the scope matches the ticket ID, and an approval record is filled from the template in §1.2. A memo, report, smoke pass, or blank template does not close a ticket.
+Close condition: the corresponding AUTH is stated explicitly by the user, and the scope matches the ticket ID. A memo, report, or smoke pass does not close a ticket.
 
 ### 1.1 Project separation and Dual-Res non-equivalence
 
@@ -40,36 +40,6 @@ In `MosaiQ-Keldysh`, Dual-Res refers to separate k-meshes for all-electron **cor
 Sealed Dual-Res artifacts remain read-only audit anchors: `lindhard_jellium_dual_used=0`, `dualres_reads=0`.
 
 This lock is not an AUTH close. AUTH-K1 and AUTH-K2 stay OPEN. `lindhard_jellium_dual_used=1` is outside the AUTH table: it remains a permanent non-equivalence guard.
-
-### 1.2 AUTH Approval Record Template
-
-A filled record is evidence of a stated AUTH. It does not by itself authorize PHYSICS / SC, Dual-Res consumption, or `lindhard_jellium_dual_used=1`. `physics_sc_claimed` on the record stays `false`.
-
-```text
-ticket_id:
-track:                 # T1 | T2 | T3 | T4
-scope:
-checkpoint_sha:        # Keldysh reference b6a6be91da0430a487e3dbe306dab7888469d7fe
-artifact_sha256:       # Dual-Res a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6 when the ticket touches the seal
-run_id_or_expiry:
-approved_by:
-date_kst:
-physics_sc_claimed: false
-notes:
-```
-
-| Field | Content |
-|-------|---------|
-| `ticket_id` | One of `AUTH-K1` … `AUTH-K12` |
-| `track` | One of `T1`, `T2`, `T3`, `T4` |
-| `scope` | Exact authorized action. Must not silently widen the ticket |
-| `checkpoint_sha` | Keldysh checkpoint used as the reference |
-| `artifact_sha256` | Sealed Dual-Res hash when the ticket inspects or cites the artifact; otherwise `n/a` |
-| `run_id_or_expiry` | Run identifier or expiry. AUTH-K12 requires a live-run id distinct from the sealed artifact |
-| `approved_by` | Explicit approver. A smoke pass is not an approver |
-| `date_kst` | Approval date in KST |
-| `physics_sc_claimed` | Always `false` on this template |
-| `notes` | Residuals, non-claims, and remaining OPEN tickets |
 
 ---
 
@@ -141,7 +111,7 @@ This section closes when Q-μ1–Q-μ7 are recorded as numbers and per-species r
 
 ## 4. What this file does not authorize
 
-- Issuing AUTH tickets, or treating a filled approval template as an issued AUTH
+- Issuing AUTH tickets
 - Setting `lindhard_jellium_dual_used=1`
 - Declaring a full low-T ladder pass from the Q-μ pre-block record alone
 - PHYSICS / SC / Dual-Res usage claims

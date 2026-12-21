@@ -17,7 +17,7 @@
 | `AUTH-K3` | OPEN. Explicit external ingest of Lindhard outputs or smokes into Keldysh. No direct source injection |
 | `AUTH-K11` | OPEN. Artifact / schema manifest exchange for external contract verification. Direct CMake linking of Lindhard Phase 1 headers into Keldysh is excluded |
 | Other AUTH-K tickets | Remain OPEN. This draft does not close them |
-| Close condition | Explicit user AUTH plus a filled approval record from [`open_questions.md`](open_questions.md) §1.2. A draft packet is not that record |
+| Close condition | Explicit user AUTH whose scope matches the ticket ID. A draft packet does not close a ticket |
 
 This file is a **T1 draft packet**. It records the intended external-contract shape. It does not perform the contract, the ingest, or the manifest exchange.
 
@@ -130,24 +130,17 @@ These lines reuse M3 smoke measurements as a schema illustration. They are not a
 
 ---
 
-## 5. T1 approval record mapping
+## 5. T1 ticket scope
 
-The live template is [`open_questions.md`](open_questions.md) §1.2. This draft maps the T1 tickets onto that template. Blank approver fields mean AUTH is not issued.
+T1 scope on this draft is `AUTH-K1`, `AUTH-K3`, and `AUTH-K11`. These tickets remain OPEN. This draft does not execute the contract, the ingest, or the manifest exchange.
 
-| Field | AUTH-K1 draft | AUTH-K3 draft | AUTH-K11 draft |
-|-------|---------------|---------------|----------------|
-| `ticket_id` | `AUTH-K1` | `AUTH-K3` | `AUTH-K11` |
-| `track` | `T1` | `T1` | `T1` |
-| `scope` | External contract and artifact boundary for packet `T1-EXT-CONTRACT-DRAFT-001` | Explicit external ingest of Lindhard outputs or smokes. No direct source injection | Artifact / schema manifest exchange using `jsonl_manifest_v1`. Direct CMake header linking excluded |
-| `checkpoint_sha` | `b6a6be91da0430a487e3dbe306dab7888469d7fe` | same | same |
-| `artifact_sha256` | `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6` | same, citation only | same, citation only |
-| `run_id_or_expiry` | `n/a` on this draft | `n/a` on this draft | `n/a` on this draft |
-| `approved_by` | *(blank — AUTH not issued)* | *(blank — AUTH not issued)* | *(blank — AUTH not issued)* |
-| `date_kst` | *(blank — AUTH not issued)* | *(blank — AUTH not issued)* | *(blank — AUTH not issued)* |
-| `physics_sc_claimed` | `false` | `false` | `false` |
-| `notes` | Does not set `lindhard_jellium_dual_used=1`. `dualres_reads=0` | Does not write Keldysh `src/` | Does not link Phase 1 headers into Keldysh CMake |
+| Ticket | Track | Scope | `physics_sc_claimed` | Notes |
+|--------|-------|-------|----------------------|-------|
+| `AUTH-K1` | `T1` | External contract and artifact boundary for packet `T1-EXT-CONTRACT-DRAFT-001` | `false` | Does not set `lindhard_jellium_dual_used=1`. `dualres_reads=0` |
+| `AUTH-K3` | `T1` | Explicit external ingest of Lindhard outputs or smokes. No direct source injection | `false` | Does not write Keldysh `src/` |
+| `AUTH-K11` | `T1` | Artifact / schema manifest exchange using `jsonl_manifest_v1`. Direct CMake header linking excluded | `false` | Does not link Phase 1 headers into Keldysh CMake |
 
-A filled mapping table is still a draft until the user states AUTH and the approval record is completed.
+Checkpoint for all three tickets: `b6a6be91da0430a487e3dbe306dab7888469d7fe`. Dual-Res citation, if used: `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6`.
 
 ---
 
@@ -157,7 +150,7 @@ A filled mapping table is still a draft until the user states AUTH and the appro
 
 **Inference.** A later T1 exchange would use `jsonl_manifest_v1` and keep Mix and algebraic residuals on separate fields. That exchange is not authorized by this file.
 
-**Proposal.** Do not execute AUTH-K1 / AUTH-K3 / AUTH-K11 until a separate approval record is issued. Do not push this branch from this draft.
+**Proposal.** Do not execute AUTH-K1 / AUTH-K3 / AUTH-K11 until the matching ticket is opened. Do not push this branch from this draft.
 
 ---
 
