@@ -17,6 +17,9 @@ option(MOSAIQ_LINDHARD_AS_SUBPROJECT
 option(MOSAIQ_LINDHARD_BUILD_TESTS
     "Build MosaiQ-Lindhard CTest / GTest suite"
     ON)
+option(MOSAIQ_LINDHARD_BUILD_PHASE1
+    "Build the Design-Only lindhard/phase1 port skeleton (headers; default OFF)"
+    OFF)
 
 # --- strict warnings (build contract from docs/simulator_architecture.md) ---
 if(MSVC)
@@ -92,6 +95,31 @@ endif()
 if(NOT MOSAIQ_LINDHARD_AS_SUBPROJECT)
     add_executable(mosaiq_simulator src/main.cpp)
     target_link_libraries(mosaiq_simulator PRIVATE mosaiq::lindhard)
+endif()
+
+# --- Phase 1 port skeleton (default OFF; never exported to AS_SUBPROJECT) ---
+if(MOSAIQ_LINDHARD_BUILD_PHASE1)
+    if(MOSAIQ_LINDHARD_AS_SUBPROJECT)
+        message(FATAL_ERROR
+            "MOSAIQ_LINDHARD_BUILD_PHASE1 cannot be enabled with AS_SUBPROJECT")
+    endif()
+    add_library(mosaiq_lindhard_phase1 STATIC
+        src/lindhard/phase1/phase1_header_smoke.cpp
+        src/lindhard/phase1/SpinChannelMap.cpp
+        src/lindhard/phase1/InteractionSmoke.cpp
+    )
+    add_library(mosaiq::lindhard_phase1 ALIAS mosaiq_lindhard_phase1)
+    target_compile_features(mosaiq_lindhard_phase1 PUBLIC cxx_std_20)
+    target_include_directories(mosaiq_lindhard_phase1
+        PUBLIC
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(mosaiq_lindhard_phase1 PUBLIC mosaiq::lindhard)
+    target_compile_options(mosaiq_lindhard_phase1 PRIVATE -UNDEBUG)
+    message(STATUS
+        "MosaiQ-Lindhard: BUILD_PHASE1=ON — phase1 skeleton enabled; physics_sc_claimed=false")
 endif()
 
 # --- tests (skipped entirely as subproject; never force GTest on parents) ---

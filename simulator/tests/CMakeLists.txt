@@ -223,3 +223,8 @@ target_compile_options(test_berezinian PRIVATE
 )
 
 add_test(NAME BerezinianTest COMMAND test_berezinian)
+
+# Phase 1 gates are opt-in. Default OFF leaves the existing 25 CTest targets.
+if(MOSAIQ_LINDHARD_BUILD_PHASE1)
+    add_subdirectory(phase1)
+endif()

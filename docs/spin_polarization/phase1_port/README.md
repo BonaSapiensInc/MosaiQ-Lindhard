@@ -1,0 +1,96 @@
+# Phase 1 port — document index
+
+**Status:** Design-Only. This directory does not authorize implementation, CMake, CTest, PHYSICS PASS, or SC closure.  
+**Parents:** [`../00_design_plan.md`](../00_design_plan.md) · [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) · [`../../README.md`](../../README.md)  
+**Branch (working baseline):** `feat/lindhard-phase1-port` — absent from the current tree. The anchor is `main` @ `ddcc132`.  
+**License Holder:** Bona Sapiens, Inc.  
+**Authored:** 2026-12-21
+
+---
+
+## 0. What this directory owns
+
+The existing **Phase 1** in the Lindhard documentation is the two-component plasma / dual-pathway production stack. The **Phase 1 port** here leaves that production path unchanged and designs a Hedin–Parquet stage machine on continuum `(q, ω)` Spin-Polarized Fe Jellium as a **separate track**.
+
+| This directory | Existing owner (do not modify) |
+|----------------|--------------------------------|
+| Port summary · eight steps · index | This file |
+| M0–M4 roadmap · gates · promotion rules | [`roadmap.md`](roadmap.md) |
+| Grok Build implementation-plan report (original record) | [`grok_port_report.md`](grok_port_report.md) |
+| Keldysh RO · Dual-Res seal · `dual_used=0` · label firewall | [`governance_lock.md`](governance_lock.md) |
+| FP64 default · binary64/128/256 · `uint64_t limbs[4]` | [`kk_precision_ladder.md`](kk_precision_ladder.md) |
+| AUTH tickets · low-T sweep `ω≈μ` pre-block | [`open_questions.md`](open_questions.md) |
+| M1 CTest gates · `λ=0` smoke record | [`m1_ctest_gates_record.md`](m1_ctest_gates_record.md) |
+| Kim–Moriya verdict, Stage 0–5 Exit | [`../00_design_plan.md`](../00_design_plan.md) |
+| Stage 0 card §1 | [`../02_stage0_spec_card.md`](../02_stage0_spec_card.md) |
+| Existing engine Phase 1 (two-component plasma) | [`../../README.md`](../../README.md) |
+
+Path: these port documents live at `docs/spin_polarization/phase1_port/`. Stage 0–5 design documents sit in the same parent directory `docs/spin_polarization/`. The figure-output directory `output/spin-polarization/` is a separate path.
+
+---
+
+## 1. Summary
+
+The reference physics baseline is **Spin-Polarized Fe Jellium**: majority/minority spin channels, mass ratio \(M_{\mathrm{Fe}}/m_e \approx 1.0\times 10^5\).
+
+Facts confirmed in the current tree:
+
+- Lindhard anchor `ddcc132`. 25 registered CTest cases. The production ion mass ratio is the proton value `1836.15267343`.
+- Spin Stages 0–5 sit **above** `evaluate_lindhard`. The kernel signature is locked.
+- `DX=C` lives in `Berezinian.hpp` / `LinalgUtils.hpp`. LDLT failure falls back to LU, with an `iη` shield.
+- Keldysh checkpoint `b6a6be91` is read-only. `TriadSpan` / `HedinKernelView` / `KbeBoundary` / `UnpackedFP256` are absent from both source trees.
+- Dual-Res seal `a72071c7…8f3b6`, mode `0o444`, mtime `2026-11-18 23:03:58 KST`.
+- `lindhard_jellium_dual_used=0`. `src/quarkyon/` is absent.
+
+What the port will add (only after an implementation directive):
+
+- `TriadSpan{R,A,K}` and `HedinKernelView` (`P/W/Γ/Σ`) on majority/minority/transverse/charge channels.
+- `KbeBoundary`: production uses `SteadyQOmega`. `TwoTimeContour` is a type only; stepper calls are forbidden.
+- Stages `P → W → Γ → Σ → CS → WT → G → [D] → Mix`.
+- `DX=C` contract retained. Exclude `(I−K)^{-1}` · `log-det` · SDet claims.
+- Convergence labels kept apart: `α=0.35` SK Hedin baseline vs `α=1.0` Outer/Parquet smoke (`r_schur ~ 1e-15`). Smoke results are not promoted to Physics SC.
+- KK production default FP64. Ladder audits use binary128/256. Auto-promote is blocked.
+
+Out of scope for the port: Keldysh edits, Dual-Res consumption, 676 Device Outer port, `src/quarkyon/`, Wigner–Moyal time axis, `norb==8` lock, widening `evaluate_lindhard`, filling `chi_spin_retarded`.
+
+---
+
+## 2. Eight implementation steps
+
+Each step opens only after the previous gate closes. Step passage is not a PHYSICS / SC promotion. Milestone detail is in [`roadmap.md`](roadmap.md).
+
+| Step | Name | Deliverable | Closing gate |
+|------|------|-------------|--------------|
+| **S1** | Branch · governance | `feat/lindhard-phase1-port` @ `ddcc132`. Lock constants from [`governance_lock.md`](governance_lock.md) | Dual-Res sha/mode/mtime unchanged. Keldysh working tree unchanged. `dual_used=0` |
+| **S2** | Guards · label firewall | `Phase1Guards.hpp`, `ConvergenceStamp`. No setter for `physics_sc_claimed` | `Phase1LabelFirewall`: an `α=1.0` smoke cannot raise an SC label |
+| **S3** | Types · Fe state | `TriadSpan`, `HedinKernelView`, `KbeBoundary`, `FeJelliumState`, channel map | `norb==8` construction rejected. `TwoTimeContour` stepper rejected. `fermi_wavevector_from_rs` must not be used as `k_{Fσ}` |
+| **S4** | `DX=C` fallback | LDLT→LU, `η` shield, residual logged separately | `Phase1DxEqCFallback`: analytic fixture, LDLT failure→LU, singular `D`+`η`, Langreth `X^K` |
+| **S5** | `λ=0` restoration | Interaction OFF: `W=0`, `Σ=0`, `G=G₀` | Stage 1/2 `g_s` and longitudinal gates held. Fail if the Fe mass is the hydrogen value `1836` |
+| **S6** | KK ladder | FP64 production match. Explicit-rung audit. Schema v1 logs | [`kk_precision_ladder.md`](kk_precision_ladder.md). Fail on auto-promote. `ω≈μ` pre-block is in [`open_questions.md`](open_questions.md) |
+| **S7** | SK Hedin baseline | `α=0.35`, CS stub, WT diagnostic only, Migdal `K_ep=0` | Label `HEDIN_SK_BASELINE`. Mix residual and `r_schur` are not merged into one number |
+| **S8** | Parquet smoke | Continuum `s/t/u`, `α=1.0`, `r_schur` recorded | Label `SMOKE_OUTER_PARQUET`. Even if `r_schur~1e-15`, `physics_sc_claimed=0`. Existing 25 CTest cases retained |
+
+After S8, `PHYSICS_SC` remains false. Promotion rules are in [`roadmap.md`](roadmap.md) §7.
+
+---
+
+## 3. Reading order
+
+1. [`governance_lock.md`](governance_lock.md) — what must not be touched
+2. [`grok_port_report.md`](grok_port_report.md) — the five-axis original report
+3. [`roadmap.md`](roadmap.md) — M0–M4 and gates
+4. [`kk_precision_ladder.md`](kk_precision_ladder.md) — precision convention
+5. [`open_questions.md`](open_questions.md) — AUTH tickets and the low-T `ω≈μ` memo
+6. [`m1_ctest_gates_record.md`](m1_ctest_gates_record.md) — M1 CTest 25/25 OFF, 29/29 ON, and `λ=0` restoration. `physics_sc_claimed=false`
+
+Stage 0 card §1, the Stage 1 `g_s` table, and Stage 2–5 Exit are cited only from the existing `docs/spin_polarization/` notes. This port does not rewrite those sections.
+
+---
+
+## 4. Non-claims
+
+- Not PHYSICS PASS / SC / Parquet SC / Transfer land.
+- Dual-Res unused. `lindhard_jellium_dual_used=0`.
+- No 676 Outer port. No `quarkyon`. No Wigner–Moyal. No `norb==8`.
+- No edits to Keldysh files, history, baselines, or the sealed Dual-Res artifact.
+- This document set alone does not open `src/` / `tests/` / CMake.
