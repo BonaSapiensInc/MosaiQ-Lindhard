@@ -22,7 +22,7 @@ For one species and one sample `(q̄, ω̄, γ rule)`, compare production with t
 - `T_min` may be bounded only by the tested grid of temperatures. Report it as "at or below" the lowest passing temperature if nothing below it was tested.
 - If no temperature passes, record `T_min="not_established"`. Never record `0`.
 
-Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v2.md`](tolerance_draft_v2.md) locks all of them and adds gates that also apply to `T_min`. For the thermal shift it limits both the relative error `E_th` and the absolute error.
+Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v3.md`](tolerance_draft_v3.md) locks all of them and adds gates that also apply to `T_min`. For the thermal shift it limits both the relative error `E_th` and the absolute error.
 
 ---
 
