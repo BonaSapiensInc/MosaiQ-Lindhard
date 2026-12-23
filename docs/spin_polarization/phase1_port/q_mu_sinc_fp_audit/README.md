@@ -1,6 +1,6 @@
 # Q-μ sinc / FP audit — auxiliary project
 
-**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol, plan, and audit-only controls. **Stage 1 and one v5 trend-gate run executed; Stages 2–5 unexecuted.** No `T_min` established. `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
+**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol, plan, and audit-only controls. **Stage 1, one v5 trend-gate run, and one high-temperature electron probe executed; Stages 2–5 unexecuted.** No `T_min` established. `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
 **Parents:** [`../README.md`](../README.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md) · [`../q_mu_80_to_0k_audit_contract_spec.md`](../q_mu_80_to_0k_audit_contract_spec.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md) · [`../open_questions.md`](../open_questions.md)<br>
 **Track:** `Q-μ`<br>
 **Authored:** 2026-12-23<br>
@@ -23,6 +23,7 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 | [`trend_gate_fields_note.md`](trend_gate_fields_note.md) | Audit-only v5 trend origin, `pre_resolution`, and `unresolved_at_floor`, for future runs only |
 | [`stage1_run_note.md`](stage1_run_note.md) | Stage 1 audit run: results, gate outcomes, and per-species disposition |
 | [`v5_trend_gate_run_note.md`](v5_trend_gate_run_note.md) | v5 trend-gate audit run on a new sample: results, gate outcomes, and per-species disposition |
+| [`high_t_electron_probe_note.md`](high_t_electron_probe_note.md) | High-temperature electron probe of the production step: node survival against `tol_abs` and `tol_th` |
 | [`tolerance_draft_v5.md`](tolerance_draft_v5.md) | **Current, for future runs only.** All limits in force, with the electron trend origin, rounding-floor start, and ion secondary-check rules |
 | [`tolerance_draft_v4.md`](tolerance_draft_v4.md) | Historical record, and the version Stage 1 was judged under. Superseded by v5, which still relies on its `γ=1` baseline comparison |
 | [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | Historical record. Superseded by v4, then v5, which still relies on its rounding-floor and `T_min` floor rules |
@@ -67,7 +68,7 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and five tolerance drafts, of which v5 is current for future runs. Stage 1 was run once and is recorded in [`stage1_run_note.md`](stage1_run_note.md). It was judged under v4, and no species passed every gate. v5 does not re-score it. One run on a different sample was judged under v5 and is recorded in [`v5_trend_gate_run_note.md`](v5_trend_gate_run_note.md). No species passed every gate there either. Stages 2–5 were not run. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), [`row_gate_fields_note.md`](row_gate_fields_note.md), and [`trend_gate_fields_note.md`](trend_gate_fields_note.md). The last one closes the v5 §6 code gap for future runs only. `T_min` stays `"not_established"` for all three species. Other numbers quoted in this directory come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and five tolerance drafts, of which v5 is current for future runs. Stage 1 was run once and is recorded in [`stage1_run_note.md`](stage1_run_note.md). It was judged under v4, and no species passed every gate. v5 does not re-score it. One run on a different sample was judged under v5 and is recorded in [`v5_trend_gate_run_note.md`](v5_trend_gate_run_note.md). No species passed every gate there either. A high-temperature electron probe is recorded in [`high_t_electron_probe_note.md`](high_t_electron_probe_note.md). Nodes survive at the production step there, but `tol_th` still fails. Stages 2–5 were not run. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), [`row_gate_fields_note.md`](row_gate_fields_note.md), and [`trend_gate_fields_note.md`](trend_gate_fields_note.md). The last one closes the v5 §6 code gap for future runs only. `T_min` stays `"not_established"` for all three species. Other numbers quoted in this directory come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
