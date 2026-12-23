@@ -12,6 +12,7 @@
 #include "core/TrapezoidalIntegration.hpp"
 #include "engine/StructureFactor.hpp"
 #include "engine/Lindhard.hpp"
+#include "engine/PlasmonPoleExtractor.hpp"
 #include "engine/RPA.hpp"
 #include "physics/ChemicalPotential.hpp"
 #include "physics/Constants.hpp"
@@ -37,17 +38,24 @@ inline constexpr double T_kelvin = 10000.0;
 
 // Per-rule q̄: small-q RPA Im χ_ee is strongly screened; f-sum needs finite spectral weight.
 inline constexpr double q_bar_f_sum = 2.0;
-inline constexpr double q_bar_perfect_screening = 0.4;
-inline constexpr double q_bar_compressibility = 2.55;
 inline constexpr double q_bar_conductivity = 2.0;
+
+/// Densities for static KK and the plasma frequency. k_F² is 3.7, 0.92, and 0.15 here, so no
+/// constant can stand in for a missing k_F² in v.
+inline constexpr double response_rs_values[] = {1.0, 2.0, 5.0};
+/// No undamped pole at this q̄, which a frequency grid would miss.
+inline constexpr double q_bar_static_kk = 2.0;
+inline constexpr double q_bar_plasma = 0.1;
 
 inline constexpr double omega_bar_min = 0.01;
 inline constexpr double omega_bar_max = 30.0;
 inline constexpr double omega_bar_step = 0.002;
 
 inline constexpr double tolerance_f_sum = 1.0e-9;
-inline constexpr double tolerance_perfect_screening = 0.20;
-inline constexpr double tolerance_compressibility = 0.06;
+// Set before the first run. Static KK is exact, so its limit covers the frequency grid only. The
+// plasma target is the leading order in q, so its limit covers the next order.
+inline constexpr double tolerance_static_kk = 1.0e-6;
+inline constexpr double tolerance_plasma_frequency = 1.0e-3;
 inline constexpr double tolerance_conductivity_noninteracting = 1.0e-10;
 inline constexpr double tolerance_conductivity_factorization = 1.0e-10;
 inline constexpr double tolerance_chi_f_sum_moment = 0.02;
@@ -255,8 +263,6 @@ void assert_within_tolerance(const SumRuleCheck& check)
 struct IntegratedMoments {
     double f_sum{};
     double conductivity{};
-    double perfect_screening{};
-    double compressibility{};
     double weighted_epsilon_sq{};
 };
 
@@ -267,8 +273,6 @@ struct IntegratedMoments {
     std::vector<double> omega_grid;
     std::vector<double> f_sum;
     std::vector<double> conductivity;
-    std::vector<double> perfect_screening;
-    std::vector<double> compressibility;
     std::vector<double> epsilon_weight;
 
     for (double omega_bar = omega_bar_min;
@@ -285,8 +289,6 @@ struct IntegratedMoments {
         // dω_phys = E_F dω̄  ⇒  ∫ f(ω_phys) dω_phys = ∫ f(ω̄ E_F) E_F dω̄
         f_sum.push_back(omega_phys * E_F * sample.S_phys);
         conductivity.push_back(omega_phys * E_F * sample.S_phys * sample.epsilon_mod_sq);
-        perfect_screening.push_back(sample.S_phys / sample.omega_bar);
-        compressibility.push_back((sample.S_phys / sample.omega_bar) * sample.epsilon_mod_sq);
         epsilon_weight.push_back(sample.epsilon_mod_sq * omega_phys * E_F * sample.S_phys);
     }
 
@@ -294,8 +296,6 @@ struct IntegratedMoments {
     return IntegratedMoments{
         f_integral,
         trapezoidal_integrate(omega_grid, conductivity),
-        trapezoidal_integrate(omega_grid, perfect_screening),
-        trapezoidal_integrate(omega_grid, compressibility),
         trapezoidal_integrate(omega_grid, epsilon_weight) / f_integral,
     };
 }
@@ -383,49 +383,24 @@ void test_dynamic_structure_factor_sum_rules()
         plasma,
         coulomb_potentials(q_bar_f_sum, plasma),
     };
-    const ChannelContext interacting_at_q_ps{
-        plasma,
-        coulomb_potentials(q_bar_perfect_screening, plasma),
-    };
-    const ChannelContext interacting_at_q_comp{
-        plasma,
-        coulomb_potentials(q_bar_compressibility, plasma),
-    };
     const ChannelContext noninteracting{
         plasma,
         noninteracting_potentials(),
     };
 
     const double q_f = q_bar_f_sum * plasma.k_f;
-    const double q_ps = q_bar_perfect_screening * plasma.k_f;
-    const double q_comp = q_bar_compressibility * plasma.k_f;
-    const double sound_speed = plasma.k_f;
 
     constexpr double N = 1.0;
-    constexpr double mass = constants::electron_mass_amu;
 
     const double rhs_f_sum = constants::pi * plasma.n * q_f * q_f / (2.0 * plasma.density_of_states);
-    const double rhs_perfect_screening = q_ps * q_ps / (8.0 * constants::pi);
     const double rhs_conductivity = rhs_f_sum;
-    const double rhs_compressibility =
-        N * q_comp * q_comp / (2.0 * mass * sound_speed * sound_speed);
 
     const IntegratedMoments moments_f =
         integrate_structure_factor_moments(q_bar_f_sum, interacting_at_q_f);
-    const IntegratedMoments moments_ps =
-        integrate_structure_factor_moments(q_bar_perfect_screening, interacting_at_q_ps);
-    const IntegratedMoments moments_comp =
-        integrate_structure_factor_moments(q_bar_compressibility, interacting_at_q_comp);
     const IntegratedMoments moments_free =
         integrate_structure_factor_moments(q_bar_conductivity, noninteracting);
 
     const SumRuleCheck f_sum = coupling_invariant_f_sum(plasma);
-
-    const SumRuleCheck perfect = make_check(
-        "perfect screening (67b): integral (S_ee / omega) domega  [moderate q]",
-        moments_ps.perfect_screening,
-        rhs_perfect_screening,
-        tolerance_perfect_screening);
 
     // Non-interacting limit (|ε|² = 1): 67c collapses to 67a — validates dielectric wiring.
     const SumRuleCheck conductivity_noninteracting = make_check(
@@ -441,16 +416,10 @@ void test_dynamic_structure_factor_sum_rules()
         moments_f.weighted_epsilon_sq,
         tolerance_conductivity_factorization);
 
-    const SumRuleCheck compressibility = make_check(
-        "compressibility (67d): integral (S_ee / omega) * |epsilon|^2 domega  [s = v_F]",
-        moments_comp.compressibility,
-        rhs_compressibility,
-        tolerance_compressibility);
-
     std::cout << "=== MosaiQ-Lindhard sum-rule validation (Eq. dynamic-structure-factor-sum-rules) ===\n";
     std::cout << "r_s = " << rs << "  T_K = " << T_kelvin << '\n';
-    std::cout << "q_bar: f-sum=" << q_bar_f_sum << "  perfect=" << q_bar_perfect_screening
-              << "  compressibility=" << q_bar_compressibility << '\n';
+    std::cout << "q_bar: f-sum=" << q_bar_f_sum << "  static KK=" << q_bar_static_kk
+              << "  plasma=" << q_bar_plasma << '\n';
     std::cout << "omega_bar in [" << omega_bar_min << ", " << omega_bar_max
               << "] step " << omega_bar_step << "  (N = " << N << " cell)\n";
     std::cout << "interacting < |epsilon|^2 >_{omega S} at q_bar = " << q_bar_f_sum << " : "
@@ -468,23 +437,162 @@ void test_dynamic_structure_factor_sum_rules()
     test_lindhard_f_sum_moment(plasma);
 
     print_check(f_sum);
-    print_check(perfect);
     print_check(conductivity_noninteracting);
     print_check(conductivity_factorization);
-    print_check(compressibility);
 
-    // KNOWN FAILURE since the k_F, Im χ, and v correction: `perfect` and `compressibility`.
-    // Their right-hand sides do not describe this integral. q²/(8π) lacks 1/n and is the
-    // one-component T = 0 form, while S_ee/ω at T > 0 is dominated by the ion mode. Both passed
-    // earlier only with the uncorrected constants. Step 2 replaces them with static KK and the
-    // plasma frequency at two or more r_s. Do not widen the limits or skip the checks here.
     assert_within_tolerance(f_sum);
-    assert_within_tolerance(perfect);
     assert_within_tolerance(conductivity_noninteracting);
     assert_within_tolerance(conductivity_factorization);
-    assert_within_tolerance(compressibility);
 
-    std::cout << "\nAll four dynamic structure-factor sum rules passed.\n";
+    std::cout << "\nf-sum and conductivity sum rules passed.\n\n";
+}
+
+/// −(2/π) ∫_0^∞ Im χ/ω dω = −Re χ(0), for the electron response with and without coupling.
+/// Replaces perfect screening (67b) and compressibility (67d), whose targets did not describe
+/// the integral of S_ee/ω at T > 0. This holds for any v, so it tests the Im/Re pair, not v.
+void test_static_kramers_kronig(const PlasmaContext& plasma)
+{
+    constexpr int intervals = 40000;
+    const double log_min = std::log(1.0e-7);
+    const double step = (std::log(60.0) - log_min) / intervals;
+    double free_integral = 0.0;
+    double coupled_integral = 0.0;
+    for (int i = 0; i <= intervals; ++i) {
+        const double omega_bar = std::exp(log_min + step * i);
+        const double weight = (i == 0 || i == intervals) ? 0.5 * step : step;
+        free_integral -= weight * imaginary_lindhard(WaveVector<>{q_bar_static_kk},
+                                                     Frequency<>{omega_bar},
+                                                     plasma.electron.tau,
+                                                     plasma.electron.gamma);
+        coupled_integral -= weight * evaluate_rpa_response(q_bar_static_kk, omega_bar, plasma,
+                                                           ResponsePathway::StandardRPA)
+                                         .chi_ee.imag();
+    }
+    const double free_static = real_lindhard_kk(WaveVector<>{q_bar_static_kk},
+                                                Frequency<>{0.0},
+                                                plasma.electron.tau,
+                                                plasma.electron.gamma);
+    const double coupled_static =
+        evaluate_rpa_response(q_bar_static_kk, 0.0, plasma, ResponsePathway::StandardRPA)
+            .chi_ee.real();
+
+    for (const SumRuleCheck& check :
+         {make_check("static KK, electrons without coupling",
+                     2.0 / constants::pi * free_integral, -free_static, tolerance_static_kk),
+          make_check("static KK, chi_ee with electron-ion coupling",
+                     2.0 / constants::pi * coupled_integral, -coupled_static,
+                     tolerance_static_kk)}) {
+        print_check(check);
+        assert_within_tolerance(check);
+    }
+}
+
+/// Highest zero of Re ε, in E_F. The scan starts far above every expected root and does not
+/// use the target. PlasmonPoleExtractor::extract returns the lowest zero, which is damped.
+template<typename Epsilon>
+[[nodiscard]] double highest_zero(const Epsilon& epsilon_real)
+{
+    constexpr double step = 0.01;
+    for (int i = 1200; i > 1; --i) {
+        double high = step * i;
+        double low = step * (i - 1);
+        if (epsilon_real(high) > 0.0 && epsilon_real(low) <= 0.0) {
+            for (int k = 0; k < 60; ++k) {
+                const double mid = 0.5 * (low + high);
+                (epsilon_real(mid) > 0.0 ? high : low) = mid;
+            }
+            return 0.5 * (low + high);
+        }
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+/// ω² = 4πn (1 + m_e/m_i) q²/(q² + s²) + ⟨k²⟩ q² in atomic units, from n and the Fermi
+/// occupation alone. It fails when v lacks 1/k_F² or, for reduced χ̃, the density of states.
+void test_plasma_frequency(const PlasmaContext& plasma)
+{
+    const double k_f = plasma.electron.k_f;
+    const double E_F = plasma.electron.E_F;
+    const double q = q_bar_plasma * k_f;
+    const double softening = coulomb_softening * k_f;
+
+    double k4 = 0.0;
+    double k2 = 0.0;
+    const double k_max =
+        std::sqrt(plasma.electron.gamma.raw() + 40.0 * plasma.electron.tau.raw());
+    constexpr int intervals = 20000;
+    for (int i = 0; i < intervals; ++i) {
+        const double k = (i + 0.5) * k_max / intervals;
+        const double occupation =
+            1.0 / (std::exp((k * k - plasma.electron.gamma.raw()) / plasma.electron.tau.raw()) +
+                   1.0);
+        k4 += k * k * k * k * occupation;
+        k2 += k * k * occupation;
+    }
+    const double mean_k_sq = k_f * k_f * k4 / k2;
+    const auto expected = [&](double inverse_mass_sum) {
+        return std::sqrt(4.0 * constants::pi * plasma.n * inverse_mass_sum * q * q /
+                             (q * q + softening * softening) +
+                         mean_k_sq * q * q);
+    };
+
+    const BarePotentials<> reduced_v = reduced_coulomb_potentials(q_bar_plasma, plasma);
+    const auto species = [](const PlasmaSpecies& s) {
+        return PlasmonSpeciesParams<>{
+            .tau = s.tau, .gamma = s.gamma, .fermi_energy = s.E_F, .mass = s.mass};
+    };
+    const PlasmonPoleInputs<> pole{
+        .q = WaveVector<>{q_bar_plasma},
+        .electron = species(plasma.electron),
+        .ion = species(plasma.ion),
+        .potentials = reduced_v,
+        .wigner_seitz_radius = plasma.rs,
+    };
+    const PlasmonPoleZetaInputs<> scalar{
+        .q = WaveVector<>{q_bar_plasma},
+        .tau = plasma.electron.tau,
+        .gamma = plasma.electron.gamma,
+        .bare_potential = reduced_v.v_ee,
+        .wigner_seitz_radius = plasma.rs,
+        .regime = {.rs = plasma.rs, .gamma_plasma = 1.0, .tau = plasma.electron.tau.raw()},
+        .pathway = ResponsePathway::StandardRPA,
+        .force_pathway = true,
+    };
+
+    const double matrix_root = highest_zero([&](double omega) {
+        return evaluate_rpa_response(q_bar_plasma, omega, plasma, ResponsePathway::StandardRPA)
+            .epsilon.real();
+    });
+    const double extractor_root = highest_zero([&](double omega) {
+        return PlasmonPoleExtractor::evaluate_epsilon(pole, Frequency<>{omega}).real();
+    });
+    const double scalar_root = highest_zero([&](double omega) {
+        return PlasmonPoleExtractor::evaluate_epsilon_scalar(scalar, Frequency<>{omega}).real();
+    });
+
+    const double with_ions = expected(1.0 + 1.0 / plasma.ion.mass);
+    for (const SumRuleCheck& check :
+         {make_check("plasma frequency [Ha], structure-factor path", matrix_root * E_F, with_ions,
+                     tolerance_plasma_frequency),
+          make_check("plasma frequency [Ha], extractor epsilon", extractor_root * E_F, with_ions,
+                     tolerance_plasma_frequency),
+          make_check("plasma frequency [Ha], scalar electron epsilon", scalar_root * E_F,
+                     expected(1.0), tolerance_plasma_frequency)}) {
+        print_check(check);
+        assert_within_tolerance(check);
+    }
+}
+
+void test_response_across_densities()
+{
+    for (const double wigner_seitz : response_rs_values) {
+        PlasmaContext plasma{};
+        assert(build_plasma_context(wigner_seitz, T_kelvin, plasma));
+        std::cout << "--- r_s = " << wigner_seitz << " ---\n";
+        test_static_kramers_kronig(plasma);
+        test_plasma_frequency(plasma);
+    }
+    std::cout << "\nStatic KK and plasma frequency passed at every r_s.\n";
 }
 
 }  // namespace
@@ -493,5 +601,6 @@ int main()
 {
     test_bose_einstein_high_frequency_limit();
     test_dynamic_structure_factor_sum_rules();
+    test_response_across_densities();
     return 0;
 }
