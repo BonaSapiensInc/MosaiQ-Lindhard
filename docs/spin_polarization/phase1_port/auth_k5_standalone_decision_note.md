@@ -3,7 +3,9 @@
 **Status:** `AUTH_K5_STANDALONE_DECISION`. Standalone AUTH-K5 review and decision on `spin_polarized=1` and KBE `n_spin=1` enablement after the AUTH-K7 and AUTH-K4 standalone decisions. `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Live AUTH-K5, live AUTH-K4, and live AUTH-K7 remain OPEN in [`open_questions.md`](open_questions.md). Not a live-ledger close. Not enablement. Not T2 close. Not PHYSICS / SC.  
 **Parents:** [`README.md`](README.md) · [`open_questions.md`](open_questions.md) · [`governance_lock.md`](governance_lock.md) · [`auth_k7_standalone_decision_note.md`](auth_k7_standalone_decision_note.md) · [`auth_k4_standalone_decision_note.md`](auth_k4_standalone_decision_note.md) · [`t2_standalone_review_criteria_note.md`](t2_standalone_review_criteria_note.md) · [`auth_k5_spin_polarized_enablement_review.md`](auth_k5_spin_polarized_enablement_review.md) · [`q_fe1_polarization_input_convention.md`](q_fe1_polarization_input_convention.md)  
 **Track:** `T2`  
-**Authored:** 2026-12-23
+**Authored:** 2026-12-23  
+**Baseline HEAD (parent / pre-commit):** `376a7b39c7d9e2ad24dc03c9f3a7c069d3eaf8ed`  
+**Recorded in commit:** `2ac64558be584b63b62c71858f36f71ea9863971`
 
 ---
 
@@ -37,7 +39,8 @@ This packet records a standalone AUTH-K5 review and decision after the AUTH-K4 s
 | Item | Value |
 |------|-------|
 | Lindhard branch | `feat/lindhard-phase1-port` |
-| Lindhard HEAD at this note | `376a7b39c7d9e2ad24dc03c9f3a7c069d3eaf8ed` |
+| Lindhard parent / pre-commit HEAD | `376a7b39c7d9e2ad24dc03c9f3a7c069d3eaf8ed` |
+| Commit SHA where this note was recorded | `2ac64558be584b63b62c71858f36f71ea9863971` |
 | Base anchor | `main` @ `ddcc132c37b9970d01c8409964bb3873f8cb06cd` |
 | Keldysh checkpoint | `b6a6be91da0430a487e3dbe306dab7888469d7fe` |
 | Prior lock observation of Keldysh HEAD | `eed78b8c7dbff9fe3dde6871ce2dd1790b7b24d6` |
