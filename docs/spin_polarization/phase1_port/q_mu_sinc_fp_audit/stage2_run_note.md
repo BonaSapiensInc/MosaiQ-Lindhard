@@ -22,8 +22,10 @@ All values were fixed in the driver before any `Re χ` was evaluated:
 | Ion temperatures | 90, 25, 8, 3, 1, 0.5 K with `f=1, 2, 4, 8` |
 | Shifts | All seven at each step. Five where `γ≤0` |
 | Rungs | Fp64, Fp128, Fp256 |
-| Truncation controls | `L/2`, `2L`, `20τ`, `80τ`, no cut. Production step only |
+| Truncation controls | Electrons: `L/2`, `2L`, `20τ`, `80τ`, no cut. Ions: `L/2` and `2L` only. Production step only |
 | Ion ladder comparison | 80, 40, 20, 10, 4, 1, 0 K at `h`, unshifted, Fp64 and reference |
+
+**Correction, 2026-12-23.** This table first listed all five truncation controls for every species. The log shows that the three cut controls were run for electrons only. Ion `fd_only` rows have no residual cut, so those controls could not have changed them. No result, gate outcome, or disposition changes.
 
 The sample is the protocol default and the one used in Stage 1. This run is therefore not an independent test of the v5 trend rules.
 
