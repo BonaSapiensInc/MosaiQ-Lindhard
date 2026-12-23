@@ -91,7 +91,7 @@ For the ion at 1 K, steps `h` to `h/16` give `pending`, `decreasing`, `decreasin
 | Item | Value |
 |------|-------|
 | Branch / base anchor | `feat/lindhard-phase1-port` / `main` @ `ddcc132c37b9970d01c8409964bb3873f8cb06cd` |
-| Keldysh HEAD / dirty porcelain | `5861f7e713d7f07bd645f721f92862c835d413e7` / **46**. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
+| Keldysh HEAD / dirty porcelain | `29ee06b9defe08456171278702f29fb95522159e` / **46**. Earlier observed HEAD `5861f7e713d7f07bd645f721f92862c835d413e7`. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
 | Dual-Res seal | `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6`, `0o444`, `2026-11-18 23:03:58 KST`. Hash / stat only |
 | `dualres_reads` / `lindhard_jellium_dual_used` | `0` / `0` |
 | `MOSAIQ_LINDHARD_BUILD_PHASE1` | `OFF` by default |

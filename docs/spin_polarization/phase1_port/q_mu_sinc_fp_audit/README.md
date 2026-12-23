@@ -49,7 +49,7 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 |------|-------|
 | Branch / base anchor | `feat/lindhard-phase1-port` / `main` @ `ddcc132c37b9970d01c8409964bb3873f8cb06cd` |
 | Keldysh checkpoint / prior lock observation | `b6a6be91da0430a487e3dbe306dab7888469d7fe` / `eed78b8c7dbff9fe3dde6871ce2dd1790b7b24d6` |
-| Keldysh HEAD / dirty porcelain, re-observed | `5861f7e713d7f07bd645f721f92862c835d413e7` / **46**. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
+| Keldysh HEAD / dirty porcelain, re-observed | `29ee06b9defe08456171278702f29fb95522159e` / **46**. Earlier observed HEAD `5861f7e713d7f07bd645f721f92862c835d413e7`. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
 | Dual-Res seal | `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6`, `0o444`, `2026-11-18 23:03:58 KST`. Hash / stat only |
 | `dualres_reads` / `lindhard_jellium_dual_used` | `0` / `0` |
 | `physics_sc_claimed` / `allow_promote` | `false` / `0` |
