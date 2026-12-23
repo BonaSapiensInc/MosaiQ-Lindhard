@@ -7,12 +7,12 @@
 
 #include "KkGridRung.hpp"
 #include "core/SincQuadrature.hpp"
-#include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 #include "physics/Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -218,8 +218,8 @@ KkFixedDensityGamma solve_kk_fixed_density_gamma(double tau, bool allow_gamma_no
     return result;
 }
 
-KkSample kk_fixed_density_sample(double q_bar, double omega_bar, double tau,
-                                 bool allow_gamma_nonpositive_audit)
+KkSample kk_fixed_density_sample(KkSpecies species, double q_bar, double omega_bar,
+                                 double tau, bool allow_gamma_nonpositive_audit)
 {
     KkSample sample;
     sample.q_bar = q_bar;
@@ -228,7 +228,59 @@ KkSample kk_fixed_density_sample(double q_bar, double omega_bar, double tau,
     sample.gamma = solve_kk_fixed_density_gamma(tau, allow_gamma_nonpositive_audit).gamma;
     sample.gamma_nonpositive_audit = sample.gamma <= 0.0;
     sample.gamma_rule = KkGammaRule::FixedDensity;
+    sample.species = species;
     return sample;
+}
+
+const char* kk_gamma_unity_status_name(KkGammaUnityStatus status) noexcept
+{
+    switch (status) {
+    case KkGammaUnityStatus::NotApplicable:
+        return "n/a";
+    case KkGammaUnityStatus::ExactZeroT:
+        return "exact_zero_t";
+    case KkGammaUnityStatus::Unresolved:
+        return "unresolved";
+    case KkGammaUnityStatus::Distinct:
+        return "distinct";
+    case KkGammaUnityStatus::NotDistinct:
+        return "not_distinct";
+    }
+    return "not_distinct";
+}
+
+bool kk_gamma_unity_allows(KkGammaUnityStatus status) noexcept
+{
+    return status == KkGammaUnityStatus::NotApplicable ||
+           status == KkGammaUnityStatus::ExactZeroT || status == KkGammaUnityStatus::Distinct;
+}
+
+KkGammaUnityCheck evaluate_kk_gamma_unity(const KkSample& sample)
+{
+    KkGammaUnityCheck check;
+    if (sample.gamma_rule != KkGammaRule::FixedDensity || sample.species == KkSpecies::IonFe) {
+        return check;
+    }
+    const auto residual = [&](double gamma, double error_sign) {
+        const double value = kk_density_residual(gamma, sample.tau);
+        const double error = std::abs(value - kk_density_residual(gamma, sample.tau, 2));
+        return std::abs(value) + error_sign * error;
+    };
+    check.residual = residual(sample.gamma, 1.0);
+    check.residual_unity = residual(1.0, -1.0);
+    const double limit = kk_gamma_unity_ratio * check.residual_unity;
+    if (!sample.species.has_value()) {
+        // Electron or ion is unknown, so the row must not pass by default.
+        check.status = KkGammaUnityStatus::Unresolved;
+    } else if (sample.tau == 0.0 && sample.gamma == 1.0) {
+        check.status = KkGammaUnityStatus::ExactZeroT;
+    } else if (!(limit >= kk_density_floor)) {
+        check.status = KkGammaUnityStatus::Unresolved;
+    } else {
+        check.status = check.residual <= limit ? KkGammaUnityStatus::Distinct
+                                               : KkGammaUnityStatus::NotDistinct;
+    }
+    return check;
 }
 
 KkGrid kk_production_grid() noexcept
@@ -283,6 +335,26 @@ int kk_surviving_nodes(const KkSample& sample, const KkGrid& grid)
     for (long k = -grid.half_nodes; k <= grid.half_nodes; ++k) {
         const double kh = node_at(grid, k);
         count += std::abs(sample.gamma - kh * kh) <= grid.cut_multiplier * sample.tau ? 1 : 0;
+    }
+    return count;
+}
+
+KkEdgeNodes kk_residual_nodes_near_edge(const KkSample& sample, const KkGrid& grid)
+{
+    require_sample(sample);
+    require_grid(grid);
+    if (!(sample.tau > 0.0) || !(sample.gamma > 0.0)) {
+        throw std::invalid_argument("near-edge count needs tau > 0 and gamma > 0");
+    }
+    const double window = std::min(kk_near_edge_window, grid.cut_multiplier) * sample.tau;
+    KkEdgeNodes count;
+    for (long k = -grid.half_nodes; k <= grid.half_nodes; ++k) {
+        const double node = node_at(grid, k);
+        if (std::abs(sample.gamma - node * node) <= window) {
+            // s=0 is inside the window only if the two edge layers overlap.
+            count.minus += node <= 0.0 ? 1 : 0;
+            count.plus += node >= 0.0 ? 1 : 0;
+        }
     }
     return count;
 }
@@ -460,6 +532,9 @@ KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
     row.re = row.value.re;
     if (path == KkDiagnosticPath::Excised) {
         row.surviving_nodes = kk_surviving_nodes(sample, grid);
+        if (sample.tau > 0.0 && sample.gamma > 0.0) {
+            row.near_edge = kk_residual_nodes_near_edge(sample, grid);
+        }
     }
     row.reference = kk_re_reference(sample, 3);
     row.reference_error = std::abs(row.reference - kk_re_reference(sample, 1));
@@ -475,7 +550,138 @@ KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
             std::abs(row.density_residual - kk_density_residual(sample.gamma, sample.tau, 2));
         row.within_tol_n = std::abs(row.density_residual) + error <= kk_tol_n;
     }
+    row.gamma_unity = evaluate_kk_gamma_unity(sample);
     return row;
+}
+
+bool kk_row_usable(const KkDiagnosticRow& row) noexcept
+{
+    return !row.fallback_flag && !row.precision_hold.held && row.within_tol_n &&
+           kk_gamma_unity_allows(row.gamma_unity.status);
+}
+
+const char* kk_shift_kind_name(KkShiftKind kind) noexcept
+{
+    switch (kind) {
+    case KkShiftKind::None:
+        return "n/a";
+    case KkShiftKind::Fixed:
+        return "fixed";
+    case KkShiftKind::EdgePlus:
+        return "edge_plus";
+    case KkShiftKind::EdgeMinus:
+        return "edge_minus";
+    }
+    return "n/a";
+}
+
+const char* kk_shift_status_name(KkShiftStatus status) noexcept
+{
+    switch (status) {
+    case KkShiftStatus::NotApplicable:
+        return "n/a";
+    case KkShiftStatus::Unresolved:
+        return "unresolved";
+    case KkShiftStatus::LayerMissed:
+        return "layer_missed";
+    case KkShiftStatus::AlignmentSensitive:
+        return "alignment_sensitive";
+    case KkShiftStatus::StableButWrong:
+        return "stable_but_wrong";
+    case KkShiftStatus::ShiftStable:
+        return "shift_stable";
+    }
+    return "unresolved";
+}
+
+KkShiftStatus classify_kk_shift(const KkShiftEvidence& e) noexcept
+{
+    const double reference = std::abs(e.reference_shift);
+    const double limit = std::min(kk_tol_th_relative * reference, kk_tol_th_absolute);
+    // The reference decides tol_th only if its error is at most a tenth of the limit.
+    // The binary64 floor covers rounding that self-convergence cannot show.
+    const double reference_error =
+        std::max(e.reference_shift_error, kk_trend_floor(PrecisionRung::Fp64, 0.0, 0.0));
+    if (!e.complete || !std::isfinite(reference) || !std::isfinite(e.spread) ||
+        !std::isfinite(e.worst_deviation) || !(reference_error <= kk_tol_ref) ||
+        !(reference_error <= 0.1 * limit)) {
+        return KkShiftStatus::Unresolved;
+    }
+    if (e.residual_nodes_near_edge <= 0) {
+        return KkShiftStatus::LayerMissed;
+    }
+    if (e.spread > limit) {
+        return KkShiftStatus::AlignmentSensitive;
+    }
+    return e.worst_deviation > limit ? KkShiftStatus::StableButWrong
+                                     : KkShiftStatus::ShiftStable;
+}
+
+KkShiftSet evaluate_kk_shift_set(const KkSample& sample,
+                                 const KkGrid& grid,
+                                 KkDiagnosticPath path,
+                                 const PrecisionRequest& request)
+{
+    require_sample(sample);
+    require_grid(grid);
+    if (!(sample.tau > 0.0) || grid.grid_shift != 0.0) {
+        throw std::invalid_argument("shift set needs tau > 0 and an unshifted base grid");
+    }
+    KkSample cold = sample;
+    cold.tau = 0.0;
+    // Re chi(0) is the pole part on both paths and does not depend on the grid.
+    const KkGridValue zero =
+        evaluate_kk_re_on_grid(request, cold, grid, KkDiagnosticPath::Excised);
+
+    KkShiftSet set;
+    KkShiftEvidence& evidence = set.evidence;
+    evidence.reference_shift = kk_re_reference(sample, 3) - kk_re_reference(cold, 3);
+    evidence.reference_shift_error =
+        std::abs(evidence.reference_shift -
+                 (kk_re_reference(sample, 1) - kk_re_reference(cold, 1)));
+    evidence.complete = !precision_hold_from_audit(zero.audit).held;
+
+    const auto add = [&](KkShiftKind kind, double shift) {
+        KkGrid shifted = grid;
+        shifted.grid_shift = shift;
+        KkDiagnosticRow row = make_kk_diagnostic_row(sample, shifted, path, request);
+        row.shift.kind = kind;
+        row.shift.thermal_shift =
+            decode_fp256_to_binary64(fp256_sub(row.value.re256, zero.re256));
+        row.shift.reference_shift = evidence.reference_shift;
+        row.shift.deviation = std::abs(row.shift.thermal_shift - evidence.reference_shift);
+        evidence.complete = evidence.complete && kk_row_usable(row);
+        set.rows.push_back(row);
+    };
+    for (const double shift : {0.0, 0.125, 0.25, 0.375, 0.5}) {
+        add(KkShiftKind::Fixed, shift);
+    }
+    if (sample.gamma > 0.0) {
+        const double edge = std::sqrt(sample.gamma) / grid.step;
+        const double aligned = edge - std::round(edge);
+        add(KkShiftKind::EdgePlus, aligned);
+        add(KkShiftKind::EdgeMinus, -aligned);
+    }
+
+    double low = set.rows.front().shift.thermal_shift;
+    double high = low;
+    bool counted = true;
+    int fewest = std::numeric_limits<int>::max();
+    for (const KkDiagnosticRow& row : set.rows) {
+        low = std::min(low, row.shift.thermal_shift);
+        high = std::max(high, row.shift.thermal_shift);
+        evidence.worst_deviation = std::max(evidence.worst_deviation, row.shift.deviation);
+        counted = counted && row.near_edge.has_value();
+        fewest = std::min(fewest, row.near_edge ? row.near_edge->smaller() : 0);
+    }
+    evidence.spread = high - low;
+    evidence.residual_nodes_near_edge = fewest;
+    set.status = counted ? classify_kk_shift(evidence) : KkShiftStatus::NotApplicable;
+    for (KkDiagnosticRow& row : set.rows) {
+        row.shift.spread = evidence.spread;
+        row.shift.status = set.status;
+    }
+    return set;
 }
 
 std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
@@ -490,8 +696,16 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         field << std::scientific << std::setprecision(16) << value;
         return field.str();
     };
+    const auto count = [&row](int value) {
+        return row.near_edge ? std::to_string(value) : std::string{"\"n/a\""};
+    };
+    const KkEdgeNodes edges = row.near_edge.value_or(KkEdgeNodes{});
+    const bool has_unity = row.gamma_unity.status != KkGammaUnityStatus::NotApplicable;
+    const bool has_shift = row.shift.kind != KkShiftKind::None;
     std::ostringstream out;
     out << "{\"schema\":\"lindhard.phase1.kk_quadrature_diag.v1\",\"audit_only\":1"
+        << ",\"species\":\""
+        << (row.sample.species ? kk_species_name(*row.sample.species) : "n/a") << "\""
         << ",\"tau\":" << number(row.sample.tau, true)
         << ",\"q_bar\":" << number(row.sample.q_bar, true)
         << ",\"omega_bar\":" << number(row.sample.omega_bar, true)
@@ -502,7 +716,10 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << "\",\"density_residual\":" << number(row.density_residual, fixed_density)
         << ",\"within_tol_n\":"
         << (fixed_density ? std::to_string(row.within_tol_n ? 1 : 0) : std::string{"\"n/a\""})
-        << ",\"gamma_nonpositive_audit\":" << (row.sample.gamma_nonpositive_audit ? 1 : 0)
+        << ",\"density_residual_unity\":"
+        << number(row.gamma_unity.residual_unity, has_unity)
+        << ",\"gamma_unity_status\":\"" << kk_gamma_unity_status_name(row.gamma_unity.status)
+        << "\",\"gamma_nonpositive_audit\":" << (row.sample.gamma_nonpositive_audit ? 1 : 0)
         << ",\"diagnostic_path\":\""
         << (row.path == KkDiagnosticPath::FdOnly ? "fd_only" : "excised") << "\""
         << ",\"step\":" << number(row.grid.step, true)
@@ -513,6 +730,15 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << ",\"surviving_nodes\":"
         << (row.surviving_nodes < 0 ? std::string{"\"n/a\""}
                                     : std::to_string(row.surviving_nodes))
+        << ",\"residual_nodes_near_edge\":" << count(edges.smaller())
+        << ",\"residual_nodes_edge_minus\":" << count(edges.minus)
+        << ",\"residual_nodes_edge_plus\":" << count(edges.plus)
+        << ",\"shift_kind\":\"" << kk_shift_kind_name(row.shift.kind) << "\""
+        << ",\"thermal_shift\":" << number(row.shift.thermal_shift, has_shift)
+        << ",\"reference_thermal_shift\":" << number(row.shift.reference_shift, has_shift)
+        << ",\"shift_deviation\":" << number(row.shift.deviation, has_shift)
+        << ",\"shift_spread\":" << number(row.shift.spread, has_shift)
+        << ",\"shift_status\":\"" << kk_shift_status_name(row.shift.status) << "\""
         << ",\"re\":" << number(row.re, true)
         << ",\"reference\":" << number(row.reference, true)
         << ",\"reference_error\":" << number(row.reference_error, true)
@@ -533,6 +759,7 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << ",\"row_disposition\":\""
         << (row.precision_hold.held ? "precision_hold_excluded"
             : !row.within_tol_n ? "density_residual_excluded"
+            : !kk_gamma_unity_allows(row.gamma_unity.status) ? "gamma_unity_excluded"
             : row.sample.gamma_nonpositive_audit ? "gamma_nonpositive_non_promoting"
                                                  : "audit_only")
         << "\",\"allow_promote\":0,\"physics_sc_claimed\":0}";

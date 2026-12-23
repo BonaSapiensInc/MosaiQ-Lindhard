@@ -74,8 +74,8 @@ On the test machine, one `fd_only` value at `h/64` took about 0.36 s on Fp128 an
 
 Both items that blocked every sweep now exist. The items below still block the stages that use them, and any run needs its own directive.
 
-- `residual_nodes_near_edge` and `shift_status` fields (Stage 1).
-- `species`, `density_residual_unity`, and `gamma_unity_status` fields for v4 §3 (Stage 3).
+- `residual_nodes_near_edge` and `shift_status` fields (Stage 1). Added later, see [`row_gate_fields_note.md`](row_gate_fields_note.md).
+- `species`, `density_residual_unity`, and `gamma_unity_status` fields for v4 §3 (Stage 3). Added later, see [`row_gate_fields_note.md`](row_gate_fields_note.md).
 - A reference precise enough for electron shifts near 1 K (Stages 1, 2).
 - Run HEAD in the ladder log.
 

@@ -19,6 +19,7 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 | [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Audit-only grid-shift and `γ ≤ 0` controls, with point checks |
 | [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Audit-only fixed-density `γ(T)` solver, with solved values |
 | [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Audit-only variable grids on Fp128 / Fp256, with point checks |
+| [`row_gate_fields_note.md`](row_gate_fields_note.md) | Audit-only v4 baseline and shift-status fields, with point checks and open points |
 | [`tolerance_draft_v4.md`](tolerance_draft_v4.md) | **Current.** All limits in force, with the electron `γ=1` baseline comparison |
 | [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | Historical record. Superseded by v4, which still relies on its rounding-floor and `T_min` floor rules |
 | [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, then v4, which still relies on its explanations and definitions |
@@ -62,11 +63,11 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and four tolerance drafts, of which v4 is current. No `T_min` sweep was run for it. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), and [`variable_grid_rung_note.md`](variable_grid_rung_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and four tolerance drafts, of which v4 is current. No `T_min` sweep was run for it. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), and [`row_gate_fields_note.md`](row_gate_fields_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
-**Proposal.** Authorize the remaining Stage 1 and Stage 3 fields under a separate directive (plan §2). Any `T_min` sweep needs its own directive.
+**Proposal.** Settle the open points in [`row_gate_fields_note.md`](row_gate_fields_note.md) §4 before Stage 1. Any `T_min` sweep needs its own directive.
 
 ---
 

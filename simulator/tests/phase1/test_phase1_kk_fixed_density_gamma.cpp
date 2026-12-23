@@ -167,12 +167,15 @@ void ladder_gamma()
 void rows()
 {
     require(throws<std::invalid_argument>([] { (void)solve_kk_fixed_density_gamma(5.0); }) &&
-                throws<std::invalid_argument>([] { (void)kk_fixed_density_sample(0.5, 0.3, 5.0); }),
+                throws<std::invalid_argument>([] {
+                    (void)kk_fixed_density_sample(KkSpecies::IonFe, 0.5, 0.3, 5.0);
+                }),
             "gamma <= 0 root without the audit permission is refused");
 
     // Off-ladder tau, so no Stage 3 comparison is made here.
     const KkGrid grid = kk_production_grid();
-    const KkSample warm = kk_fixed_density_sample(0.50, 0.30, 5.0, true);
+    const KkSample warm =
+        kk_fixed_density_sample(KkSpecies::IonFe, 0.50, 0.30, 5.0, true);
     const KkDiagnosticRow warm_row = make_kk_diagnostic_row(warm, grid, KkDiagnosticPath::FdOnly);
     const std::string warm_text = format_kk_diagnostic_row(warm_row);
     std::cout << warm_text << '\n';
@@ -187,7 +190,7 @@ void rows()
             "fixed-density row cannot feed G");
 
     // The permission does not mark a positive root as nonpositive.
-    KkSample cool = kk_fixed_density_sample(0.50, 0.30, 0.3, true);
+    KkSample cool = kk_fixed_density_sample(KkSpecies::IonFe, 0.50, 0.30, 0.3, true);
     const std::string cool_text =
         format_kk_diagnostic_row(make_kk_diagnostic_row(cool, grid, KkDiagnosticPath::FdOnly));
     require(cool.gamma > 0.0 && !cool.gamma_nonpositive_audit &&

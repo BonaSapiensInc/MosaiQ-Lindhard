@@ -31,9 +31,9 @@ The current code cannot run the whole plan. Each item needs a later directive th
 |------|---------------|---------|
 | Diagnostics for `γ ≤ 0` | **Available**, audit only. See [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Stage 3 |
 | Fixed-density `γ(T)` solver, residual within `tol_n` | **Available**, audit only. See [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Stage 3 |
-| `species`, `density_residual_unity`, and `gamma_unity_status` fields | Not logged. No electron `fixed_density` row passes v4 without them | Stage 3 |
+| `species`, `density_residual_unity`, and `gamma_unity_status` fields | **Available**, audit only. See [`row_gate_fields_note.md`](row_gate_fields_note.md) | Stage 3 |
 | Grid shift | **Available**, audit only, Fp64. Edge-aligned values fit the existing `±0.5` range | Stage 1 |
-| `residual_nodes_near_edge` and `shift_status` fields | Not logged. The code counts only nodes inside the cut, both edges together | Stage 1 |
+| `residual_nodes_near_edge` and `shift_status` fields | **Available**, audit only. See [`row_gate_fields_note.md`](row_gate_fields_note.md) | Stage 1 |
 | Variable grid on Fp128 / Fp256 | **Available**, audit only. See [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Stages 4, 5 |
 | Temperatures outside the ladder on all rungs | **Available** through the audit diagnostic path. The ladder runner keeps its seven fixed temperatures | Stages 2, 4 |
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
@@ -111,7 +111,7 @@ Run all seven shifts at the coarsest and finest steps. `Δ` is the step of the g
 
 The narrower window is needed because a node near `40τ` survives the cut but has a weight of about `e⁻⁴⁰`. At `4τ` the residual is about 2.6% of its edge value. The factor 4 is chosen here, before any sweep. It is a plan criterion, not a v4 tolerance.
 
-Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows they are `"n/a"`, and the deviation test in §4.4.3 applies alone.
+Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows the near-edge count and `shift_status` are `"n/a"`. The spread and deviations are still logged, but how to judge them in Stage 1 is not settled ([`row_gate_fields_note.md`](row_gate_fields_note.md) §4).
 
 Smallest counts per edge over all seven shifts, at 80 K and `γ=1` (majority / minority). These are arithmetic on node positions, not sweep output:
 
@@ -195,7 +195,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Add the near-edge fields and the v4 §3 fields as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Settle the open points in [`row_gate_fields_note.md`](row_gate_fields_note.md) §4. Then run Stage 1 before the costlier high-rung sweeps.
 
 ---
 

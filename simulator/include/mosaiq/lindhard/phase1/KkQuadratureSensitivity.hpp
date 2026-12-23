@@ -8,9 +8,11 @@
 
 #pragma once
 
+#include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 #include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/PrecisionRung.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,11 +33,14 @@ struct KkSample {
     /// Must be true for gamma <= 0, and only then. Otherwise the sample is refused.
     bool gamma_nonpositive_audit{false};
     KkGammaRule gamma_rule{KkGammaRule::Fixed};
+    /// Label for the v4 electron gate; it is not checked against tau. A FixedDensity
+    /// sample without it is treated as unresolved.
+    std::optional<KkSpecies> species{};
 
     friend bool operator==(const KkSample&, const KkSample&) = default;
 };
 
-/// tolerance_draft_v3.md tol_n: absolute residual of the density integral.
+/// tolerance_draft_v4.md tol_n: absolute residual of the density integral.
 inline constexpr double kk_density_target = 2.0 / 3.0;
 inline constexpr double kk_tol_n = 1.0e-6;
 
@@ -61,8 +66,36 @@ struct KkFixedDensityGamma {
 
 /// Sample at the solved gamma, tagged FixedDensity. gamma_nonpositive_audit is set
 /// only when the root is <= 0. The omega~mu window is not checked here.
-[[nodiscard]] KkSample kk_fixed_density_sample(double q_bar, double omega_bar, double tau,
+[[nodiscard]] KkSample kk_fixed_density_sample(KkSpecies species, double q_bar,
+                                               double omega_bar, double tau,
                                                bool allow_gamma_nonpositive_audit = false);
+
+/// tolerance_draft_v4.md section 3: gamma=1 baseline comparison for electron rows.
+inline constexpr double kk_density_floor = 0x1.0p-46;  // 64 * 2^-52
+inline constexpr double kk_gamma_unity_ratio = 0.01;
+
+enum class KkGammaUnityStatus {
+    NotApplicable,
+    ExactZeroT,
+    Unresolved,
+    Distinct,
+    NotDistinct,
+};
+
+[[nodiscard]] const char* kk_gamma_unity_status_name(KkGammaUnityStatus status) noexcept;
+
+struct KkGammaUnityCheck {
+    /// |residual(gamma)| plus its quadrature error.
+    double residual{0.0};
+    /// |residual(1)| minus its quadrature error.
+    double residual_unity{0.0};
+    KkGammaUnityStatus status{KkGammaUnityStatus::NotApplicable};
+};
+
+[[nodiscard]] KkGammaUnityCheck evaluate_kk_gamma_unity(const KkSample& sample);
+
+/// NotApplicable, ExactZeroT, and Distinct do not block a row.
+[[nodiscard]] bool kk_gamma_unity_allows(KkGammaUnityStatus status) noexcept;
 
 /// Sinc grid: nodes (k+grid_shift)*step for |k| <= half_nodes, residual cut at
 /// cut_multiplier*tau. grid_shift is a fraction of one step in [-0.5, 0.5]. It is
@@ -90,6 +123,20 @@ struct KkGrid {
 
 /// Residual nodes with |gamma-node^2| <= cut_multiplier*tau, one xi branch.
 [[nodiscard]] int kk_surviving_nodes(const KkSample& sample, const KkGrid& grid);
+
+/// Kept nodes with |gamma-node^2| <= 4 tau at each Fermi edge. The factor 4 is a
+/// criterion of sinc_quadrature_fp_plan.md section 4.4, not a tolerance.
+inline constexpr double kk_near_edge_window = 4.0;
+struct KkEdgeNodes {
+    int minus{0};
+    int plus{0};
+
+    [[nodiscard]] int smaller() const noexcept { return minus < plus ? minus : plus; }
+};
+
+/// Needs tau > 0 and gamma > 0; other samples have no thermal edge layer and throw.
+[[nodiscard]] KkEdgeNodes kk_residual_nodes_near_edge(const KkSample& sample,
+                                                      const KkGrid& grid);
 
 /// Grid-independent reference: principal-value integral by composite Gauss-Legendre
 /// with panels graded onto the Fermi edges. No sinc grid and no 40 tau cut.
@@ -153,6 +200,57 @@ struct KkGridValue {
                                                  const KkGrid& grid,
                                                  KkDiagnosticPath path);
 
+/// sinc_quadrature_fp_plan.md section 4.4.
+enum class KkShiftKind {
+    None,
+    Fixed,
+    EdgePlus,
+    EdgeMinus,
+};
+
+enum class KkShiftStatus {
+    NotApplicable,
+    Unresolved,
+    LayerMissed,
+    AlignmentSensitive,
+    StableButWrong,
+    ShiftStable,
+};
+
+[[nodiscard]] const char* kk_shift_kind_name(KkShiftKind kind) noexcept;
+[[nodiscard]] const char* kk_shift_status_name(KkShiftStatus status) noexcept;
+
+/// tolerance_draft_v4.md tol_th. Both parts are required.
+inline constexpr double kk_tol_th_relative = 0.1;
+inline constexpr double kk_tol_th_absolute = 1.0e-5;
+/// tolerance_draft_v4.md tol_ref.
+inline constexpr double kk_tol_ref = 1.0e-6;
+
+/// What the joint decision reads. Shifts are Re chi(T) - Re chi(0).
+struct KkShiftEvidence {
+    /// Every planned shift is present and no row is held or excluded.
+    bool complete{false};
+    double reference_shift{0.0};
+    double reference_shift_error{0.0};
+    /// Smallest near-edge count over all shifts and both edges.
+    int residual_nodes_near_edge{0};
+    double spread{0.0};
+    double worst_deviation{0.0};
+};
+
+/// First matching rule of section 4.4.3. Never returns NotApplicable.
+[[nodiscard]] KkShiftStatus classify_kk_shift(const KkShiftEvidence& evidence) noexcept;
+
+/// Shift data attached to a row by evaluate_kk_shift_set. Logged as "n/a" for kind None.
+struct KkShiftRecord {
+    KkShiftKind kind{KkShiftKind::None};
+    double thermal_shift{0.0};
+    double reference_shift{0.0};
+    double deviation{0.0};
+    double spread{0.0};
+    KkShiftStatus status{KkShiftStatus::NotApplicable};
+};
+
 /// Audit-only row. It is never an input to G. The reference is always binary64.
 struct KkDiagnosticRow {
     KkSample sample{};
@@ -171,13 +269,35 @@ struct KkDiagnosticRow {
     double density_residual{0.0};
     /// False excludes a FixedDensity row from any decision.
     bool within_tol_n{true};
+    KkGammaUnityCheck gamma_unity{};
+    /// Empty on fd_only rows, at tau=0, and for gamma <= 0. Logged as "n/a".
+    std::optional<KkEdgeNodes> near_edge{};
+    KkShiftRecord shift{};
     KkTrendStep trend{};
 };
+
+/// The row is not held and passes both parts of the density gate.
+[[nodiscard]] bool kk_row_usable(const KkDiagnosticRow& row) noexcept;
 
 [[nodiscard]] KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
                                                      const KkGrid& grid,
                                                      KkDiagnosticPath path,
                                                      const PrecisionRequest& request = {});
+
+/// One row per shift of section 4.4.1 at one step: five fixed shifts, plus the two
+/// edge-aligned shifts when gamma > 0. grid.grid_shift must be 0.
+struct KkShiftSet {
+    std::vector<KkDiagnosticRow> rows{};
+    KkShiftEvidence evidence{};
+    /// NotApplicable where near_edge is empty. The spread and deviations are still filled.
+    KkShiftStatus status{KkShiftStatus::NotApplicable};
+};
+
+/// Needs tau > 0. The status covers this step only and never promotes a row.
+[[nodiscard]] KkShiftSet evaluate_kk_shift_set(const KkSample& sample,
+                                               const KkGrid& grid,
+                                               KkDiagnosticPath path,
+                                               const PrecisionRequest& request = {});
 
 /// tolerance_draft_v4.md tol_rung.
 inline constexpr double kk_tol_rung_128_64 = 1.0e-12;

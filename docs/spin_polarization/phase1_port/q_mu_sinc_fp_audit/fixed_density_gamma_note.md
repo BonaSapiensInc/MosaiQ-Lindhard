@@ -66,7 +66,7 @@ All residuals are below `1e-14`. At `q̄=0.50`, `ω̄=0.30`, none of these `γ` 
 ## 4. Still missing
 
 - Variable grids on Fp128 / Fp256. Added later, see [`variable_grid_rung_note.md`](variable_grid_rung_note.md).
-- `residual_nodes_near_edge` and `shift_status` fields.
+- `residual_nodes_near_edge` and `shift_status` fields. Added later, see [`row_gate_fields_note.md`](row_gate_fields_note.md).
 - Off-ladder temperatures on all rungs, enough reference precision for electron shifts near 1 K, and the run HEAD in the ladder log.
 - A Stage 3 driver. It must check the `ω≈μ` window for each solved `γ`, because the sample builder does not.
 
@@ -92,7 +92,7 @@ All residuals are below `1e-14`. At `q̄=0.50`, `ω̄=0.30`, none of these `γ` 
 
 **Inference.** For ions, holding `γ=1` is far from holding density, so Stage 3 can change the reading of the 1 K → 0 K reversal. Whether it does is not known, because `Re χ` was not compared.
 
-**Proposal.** Add the variable Fp128 / Fp256 grids next. In a later tolerance version, also require the residual to be small against the residual at `γ=1`, so that electron rows are tested. That rule is now in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3. It is not coded yet.
+**Proposal.** Add the variable Fp128 / Fp256 grids next. In a later tolerance version, also require the residual to be small against the residual at `γ=1`, so that electron rows are tested. That rule is now in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3. It was coded later, see [`row_gate_fields_note.md`](row_gate_fields_note.md).
 
 ---
 
