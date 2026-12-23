@@ -1,6 +1,6 @@
 # Q-μ sinc / FP audit — auxiliary project
 
-**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol and plan only. **Unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
+**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol, plan, and audit-only controls. **`T_min` sweeps unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
 **Parents:** [`../README.md`](../README.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md) · [`../q_mu_80_to_0k_audit_contract_spec.md`](../q_mu_80_to_0k_audit_contract_spec.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md) · [`../open_questions.md`](../open_questions.md)<br>
 **Track:** `Q-μ`<br>
 **Authored:** 2026-12-23<br>
@@ -16,6 +16,7 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 |------|---------|
 | [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) | Definition of `T_min` and the five audit stages |
 | [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) | Parameters, sweeps, prerequisites, stop table, and report fields |
+| [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Audit-only grid-shift and `γ ≤ 0` controls, with point checks |
 | [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | **Current.** All limits in force, the rounding-floor rule, and floor rules |
 | [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, which still relies on its explanations and definitions |
 | [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Historical record. Superseded by v2, then v3 |
@@ -58,7 +59,7 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and three tolerance drafts, of which v3 is current. No build, test, or sweep was run for it. Numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and three tolerance drafts, of which v3 is current. No `T_min` sweep was run for it. Tests of the audit controls are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 

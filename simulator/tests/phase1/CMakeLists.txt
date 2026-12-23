@@ -32,6 +32,10 @@ mosaiq_lindhard_add_phase1_test(
     test_phase1_kk_quadrature_sensitivity.cpp
     Phase1KkQuadratureSensitivity)
 mosaiq_lindhard_add_phase1_test(
+    test_phase1_kk_shift_gamma_audit
+    test_phase1_kk_shift_gamma_audit.cpp
+    Phase1KkShiftGammaAudit)
+mosaiq_lindhard_add_phase1_test(
     test_phase1_hedin_parquet_smoke
     test_phase1_hedin_parquet_smoke.cpp
     Phase1HedinParquetSmoke)

@@ -120,10 +120,12 @@ enum class KkInputGate {
     RejectedQZero,
     RejectedBelowQFloor,
     RejectedNonFinite,
+    RejectedGammaNonPositive,
     BlockedOmegaNearMu,
 };
 
 /// A q below the floor is rejected. It is not clamped onto the floor.
+/// gamma <= 0 is rejected here; only the KkQuadratureSensitivity audit path takes it.
 [[nodiscard]] KkInputGate evaluate_kk_input_gate(double q_bar,
                                                  double omega_bar,
                                                  double gamma) noexcept;

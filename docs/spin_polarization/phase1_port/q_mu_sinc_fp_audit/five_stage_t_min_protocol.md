@@ -75,7 +75,7 @@ At fixed density, in units of the species' own `E_F`, `γ(τ)` solves
 \]
 
 1. Solve `γ(τ)` for every ladder temperature and record the density residual of each solution.
-2. Expect negative `γ` on the warmer ion rows, where `τ > 1`. The current diagnostics reject `γ ≤ 0`, so they must be extended first (plan §2).
+2. Expect negative `γ` on the warmer ion rows, where `τ > 1`. The audit diagnostics accept `γ ≤ 0` only with `gamma_nonpositive_audit=1`. The ladder runner rejects it. The solver is still missing (plan §2).
 3. Re-run the input gate for each `γ(τ)`. The `|ξ²−γ| ≤ 0.05` window moves with `γ`, so a sample allowed at `γ=1` may be blocked. A blocked row stays blocked.
 4. Tabulate fixed-`γ` and fixed-density `Re χ` side by side, from both production and the reference.
 

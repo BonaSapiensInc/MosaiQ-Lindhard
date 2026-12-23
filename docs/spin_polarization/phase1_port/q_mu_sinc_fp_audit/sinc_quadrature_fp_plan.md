@@ -29,9 +29,9 @@ The current code cannot run the whole plan. Each item needs a later directive th
 
 | Need | Current state | Used by |
 |------|---------------|---------|
-| Diagnostics for `γ ≤ 0` | The sensitivity code throws for `γ ≤ 0`, and its reference uses `√γ` as the edge | Stage 3 |
+| Diagnostics for `γ ≤ 0` | **Available**, audit only. See [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Stage 3 |
 | Fixed-density `γ(τ)` solver | Absent from the ladder and sensitivity diagnostics | Stage 3 |
-| Grid shift | Not available | Stage 1 |
+| Grid shift | **Available**, audit only, Fp64 | Stage 1 |
 | Variable grid on Fp128 / Fp256 | The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
 | Temperatures outside the ladder on all rungs | The ladder runner uses its seven fixed temperatures | Stages 2, 4 |
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
@@ -134,7 +134,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 **Inference.** Stage 3 and most of Stages 4 and 5 cannot run until the §2 prerequisites exist.
 
-**Proposal.** Add grid shift and `γ ≤ 0` support as audit-only Phase 1 code. Run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Add an edge-aligned shift to §4.4 and the fixed-density solver as audit-only work. Run Stage 1 before the costlier high-rung sweeps.
 
 ---
 

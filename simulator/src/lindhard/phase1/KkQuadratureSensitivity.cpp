@@ -10,7 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace mosaiq::lindhard::phase1 {
@@ -25,11 +28,28 @@ constexpr double pi = mosaiq::constants::pi;
 
 void require_sample(const KkSample& s)
 {
-    if (!(s.q_bar > 0.0) || !(s.gamma > 0.0) || !(s.tau >= 0.0) ||
+    if (!(s.q_bar > 0.0) || !(s.tau >= 0.0) ||
         !std::isfinite(s.q_bar) || !std::isfinite(s.omega_bar) ||
         !std::isfinite(s.gamma) || !std::isfinite(s.tau)) {
         throw std::invalid_argument("KK sensitivity sample is outside its domain");
     }
+    if ((s.gamma <= 0.0) != s.gamma_nonpositive_audit) {
+        throw std::invalid_argument(
+            "gamma <= 0 needs gamma_nonpositive_audit, and gamma > 0 must not set it");
+    }
+}
+
+void require_grid(const KkGrid& grid)
+{
+    if (!(grid.step > 0.0) || !std::isfinite(grid.step) || grid.half_nodes < 1 ||
+        !(grid.cut_multiplier > 0.0) || !(std::abs(grid.grid_shift) <= 0.5)) {
+        throw std::invalid_argument("KK audit grid is outside its domain");
+    }
+}
+
+[[nodiscard]] double node_at(const KkGrid& grid, long k) noexcept
+{
+    return (static_cast<double>(k) + grid.grid_shift) * grid.step;
 }
 
 /// tau ln(1+e^{x/tau}) without the 40 tau cut.
@@ -48,7 +68,7 @@ template<typename F>
     double sum_n = 0.0;
     double sum_p = 0.0;
     for (long k = -grid.half_nodes; k <= grid.half_nodes; ++k) {
-        const double kh = static_cast<double>(k) * grid.step;
+        const double kh = node_at(grid, k);
         const double value = f(s.gamma - kh * kh);
         sum_n += value * mosaiq::cauchy_principal_value_kernel(xi_n - kh, pi_over_h);
         sum_p += value * mosaiq::cauchy_principal_value_kernel(xi_p - kh, pi_over_h);
@@ -65,8 +85,10 @@ constexpr double gl_w[5] = {0.2955242247147529, 0.2692667193099963, 0.2190863625
 /// P int g(s)/(xi-s) ds = int_0^inf [g(xi-u)-g(xi+u)]/u du.
 [[nodiscard]] double hilbert_reference(const KkSample& s, double xi, int subdivisions)
 {
-    const double edge = std::sqrt(s.gamma);
-    const double upper = std::sqrt(s.gamma + 60.0 * s.tau) + std::abs(xi) + 1.0;
+    // For gamma <= 0 there is no Fermi edge; the integrand peaks at s=0 instead.
+    const double occupied = std::max(s.gamma, 0.0);
+    const double edge = std::sqrt(occupied);
+    const double upper = std::sqrt(occupied + 60.0 * s.tau) + std::abs(xi) + 1.0;
     std::vector<double> nodes{0.0, upper};
     for (int i = 1; i < 40; ++i) {
         nodes.push_back(upper * i / 40.0);
@@ -129,6 +151,7 @@ KkGrid kk_refined_grid(long factor) noexcept
 double kk_re_fd_only(const KkSample& sample, const KkGrid& grid)
 {
     require_sample(sample);
+    require_grid(grid);
     if (!(sample.tau > 0.0)) {
         throw std::invalid_argument("fd_only path needs tau > 0");
     }
@@ -139,6 +162,7 @@ double kk_re_fd_only(const KkSample& sample, const KkGrid& grid)
 double kk_re_excised(const KkSample& sample, const KkGrid& grid)
 {
     require_sample(sample);
+    require_grid(grid);
     const double singular = mosaiq::analytic_stratonovich_re_contribution(
         branch(sample, -1.0), branch(sample, 1.0), sample.gamma, sample.q_bar);
     if (!(sample.tau > 0.0)) {
@@ -155,9 +179,10 @@ double kk_re_excised(const KkSample& sample, const KkGrid& grid)
 int kk_surviving_nodes(const KkSample& sample, const KkGrid& grid)
 {
     require_sample(sample);
+    require_grid(grid);
     int count = 0;
     for (long k = -grid.half_nodes; k <= grid.half_nodes; ++k) {
-        const double kh = static_cast<double>(k) * grid.step;
+        const double kh = node_at(grid, k);
         count += std::abs(sample.gamma - kh * kh) <= grid.cut_multiplier * sample.tau ? 1 : 0;
     }
     return count;
@@ -172,6 +197,151 @@ double kk_re_reference(const KkSample& sample, int subdivisions)
     return (hilbert_reference(sample, branch(sample, -1.0), subdivisions) -
             hilbert_reference(sample, branch(sample, 1.0), subdivisions)) /
            (4.0 * sample.q_bar);
+}
+
+double kk_trend_floor(PrecisionRung rung, double re_previous, double re_next)
+{
+    int exponent = -52;
+    if (rung == PrecisionRung::Fp128) {
+        exponent = -112;
+    } else if (rung == PrecisionRung::Fp256) {
+        exponent = -236;
+    }
+    return kk_trend_floor_factor * std::ldexp(1.0, exponent) *
+           std::max({1.0, std::abs(re_previous), std::abs(re_next)});
+}
+
+const char* kk_trend_status_name(KkTrendStatus status) noexcept
+{
+    switch (status) {
+    case KkTrendStatus::NotEvaluated:
+        return "n/a";
+    case KkTrendStatus::Unresolved:
+        return "unresolved";
+    case KkTrendStatus::Pending:
+        return "pending";
+    case KkTrendStatus::Decreasing:
+        return "decreasing";
+    case KkTrendStatus::FloorReached:
+        return "floor_reached";
+    case KkTrendStatus::Failed:
+        return "failed";
+    }
+    return "failed";
+}
+
+std::vector<KkTrendStep> evaluate_kk_trend(const std::vector<double>& re_values,
+                                           bool any_fallback)
+{
+    bool failed = any_fallback || !std::all_of(re_values.begin(), re_values.end(),
+                                               [](double v) { return std::isfinite(v); });
+    bool resolved = false;
+    bool at_floor = false;
+    double previous_change = 0.0;
+    std::vector<KkTrendStep> steps;
+    for (std::size_t i = 1; i < re_values.size(); ++i) {
+        KkTrendStep step;
+        step.change = std::abs(re_values[i] - re_values[i - 1]);
+        step.floor = kk_trend_floor(PrecisionRung::Fp64, re_values[i - 1], re_values[i]);
+        step.trend_floor_reached = step.change <= step.floor;
+        if (failed) {
+            step.status = KkTrendStatus::Failed;
+        } else if (step.trend_floor_reached) {
+            step.status = resolved ? KkTrendStatus::FloorReached : KkTrendStatus::Unresolved;
+            at_floor = resolved;
+        } else if (!resolved) {
+            step.status = KkTrendStatus::Pending;
+            resolved = true;
+        } else if (at_floor || !(step.change < previous_change)) {
+            step.status = KkTrendStatus::Failed;
+            failed = true;
+        } else {
+            step.status = KkTrendStatus::Decreasing;
+        }
+        previous_change = step.change;
+        steps.push_back(step);
+    }
+    return steps;
+}
+
+bool kk_trend_passes(const std::vector<KkTrendStep>& steps) noexcept
+{
+    return !steps.empty() && (steps.back().status == KkTrendStatus::Decreasing ||
+                              steps.back().status == KkTrendStatus::FloorReached);
+}
+
+KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
+                                       const KkGrid& grid,
+                                       KkDiagnosticPath path)
+{
+    KkDiagnosticRow row;
+    row.sample = sample;
+    row.grid = grid;
+    row.path = path;
+    if (path == KkDiagnosticPath::FdOnly) {
+        row.re = kk_re_fd_only(sample, grid);
+    } else {
+        row.re = kk_re_excised(sample, grid);
+        row.surviving_nodes = kk_surviving_nodes(sample, grid);
+    }
+    row.reference = kk_re_reference(sample, 3);
+    row.reference_error = std::abs(row.reference - kk_re_reference(sample, 1));
+    row.fallback_flag = !std::isfinite(row.re) || !std::isfinite(row.reference);
+    return row;
+}
+
+std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
+{
+    const bool has_trend = row.trend.status != KkTrendStatus::NotEvaluated;
+    const auto number = [](double value, bool available) {
+        if (!available || !std::isfinite(value)) {
+            return std::string{"\"n/a\""};
+        }
+        std::ostringstream field;
+        field << std::scientific << std::setprecision(16) << value;
+        return field.str();
+    };
+    std::ostringstream out;
+    out << "{\"schema\":\"lindhard.phase1.kk_quadrature_diag.v1\",\"audit_only\":1"
+        << ",\"tau\":" << number(row.sample.tau, true)
+        << ",\"q_bar\":" << number(row.sample.q_bar, true)
+        << ",\"omega_bar\":" << number(row.sample.omega_bar, true)
+        << ",\"gamma\":" << number(row.sample.gamma, true)
+        << ",\"gamma_nonpositive_audit\":" << (row.sample.gamma_nonpositive_audit ? 1 : 0)
+        << ",\"diagnostic_path\":\""
+        << (row.path == KkDiagnosticPath::FdOnly ? "fd_only" : "excised") << "\""
+        << ",\"step\":" << number(row.grid.step, true)
+        << ",\"half_nodes\":" << row.grid.half_nodes
+        << ",\"cut_multiplier\":"
+        << number(row.grid.cut_multiplier, row.path == KkDiagnosticPath::Excised)
+        << ",\"grid_shift\":" << number(row.grid.grid_shift, true)
+        << ",\"surviving_nodes\":"
+        << (row.surviving_nodes < 0 ? std::string{"\"n/a\""}
+                                    : std::to_string(row.surviving_nodes))
+        << ",\"re\":" << number(row.re, true)
+        << ",\"reference\":" << number(row.reference, true)
+        << ",\"reference_error\":" << number(row.reference_error, true)
+        << ",\"E_abs\":" << number(std::abs(row.re - row.reference), true)
+        << ",\"trend_change\":" << number(row.trend.change, has_trend)
+        << ",\"trend_floor\":" << number(row.trend.floor, has_trend)
+        << ",\"trend_floor_reached\":"
+        << (has_trend ? std::to_string(row.trend.trend_floor_reached ? 1 : 0)
+                      : std::string{"\"n/a\""})
+        << ",\"trend_status\":\"" << kk_trend_status_name(row.trend.status) << "\""
+        << ",\"rung\":\"Fp64\",\"fallback_flag\":" << (row.fallback_flag ? 1 : 0)
+        << ",\"PRECISION_HOLD\":" << (row.fallback_flag ? 1 : 0)
+        << ",\"row_disposition\":\""
+        << (row.sample.gamma_nonpositive_audit ? "gamma_nonpositive_non_promoting"
+                                               : "audit_only")
+        << "\",\"allow_promote\":0,\"physics_sc_claimed\":0}";
+    return out.str();
+}
+
+void forbid_diagnostic_feed_into_g(const KkDiagnosticRow& row)
+{
+    throw std::runtime_error(row.sample.gamma_nonpositive_audit
+                                 ? "gamma <= 0 audit row must not feed G"
+                                 : "quadrature diagnostic row must not feed G");
 }
 
 }  // namespace mosaiq::lindhard::phase1

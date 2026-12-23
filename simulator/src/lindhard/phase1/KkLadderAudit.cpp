@@ -443,6 +443,9 @@ KkInputGate evaluate_kk_input_gate(double q_bar,
     if (q_bar < kk_q_floor_stage0) {
         return KkInputGate::RejectedBelowQFloor;
     }
+    if (!(gamma > 0.0)) {
+        return KkInputGate::RejectedGammaNonPositive;
+    }
     if (omega_near_mu_blocked(q_bar, omega_bar, gamma)) {
         return KkInputGate::BlockedOmegaNearMu;
     }
@@ -591,6 +594,8 @@ KkLadderAuditResult run_kk_precision_ladder(const KkLadderConfig& config)
         throw KkInputRejected(gate, "Q-mu3: q is below the Stage 0 q_floor=1.0e-4");
     case KkInputGate::RejectedNonFinite:
         throw KkInputRejected(gate, "Q-mu3: non-finite ladder input");
+    case KkInputGate::RejectedGammaNonPositive:
+        throw KkInputRejected(gate, "gamma <= 0 is limited to the audit diagnostic path");
     case KkInputGate::Accepted:
     case KkInputGate::BlockedOmegaNearMu:
         break;
