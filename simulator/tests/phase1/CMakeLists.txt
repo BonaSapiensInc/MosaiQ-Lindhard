@@ -48,6 +48,10 @@ mosaiq_lindhard_add_phase1_test(
     test_phase1_kk_row_gates.cpp
     Phase1KkRowGates)
 mosaiq_lindhard_add_phase1_test(
+    test_phase1_kk_trend_gate
+    test_phase1_kk_trend_gate.cpp
+    Phase1KkTrendGate)
+mosaiq_lindhard_add_phase1_test(
     test_phase1_hedin_parquet_smoke
     test_phase1_hedin_parquet_smoke.cpp
     Phase1HedinParquetSmoke)

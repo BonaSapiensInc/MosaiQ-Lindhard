@@ -136,7 +136,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** Before Stage 2, code the new trend fields listed in [`tolerance_draft_v5.md`](tolerance_draft_v5.md) §6.
+**Proposal.** The v5 trend fields needed before Stage 2 are now coded ([`trend_gate_fields_note.md`](trend_gate_fields_note.md)). Stage 2 still needs its own directive.
 
 ---
 

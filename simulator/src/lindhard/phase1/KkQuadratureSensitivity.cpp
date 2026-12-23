@@ -684,6 +684,221 @@ KkShiftSet evaluate_kk_shift_set(const KkSample& sample,
     return set;
 }
 
+const char* kk_trend_gate_status_name(KkTrendGateStatus status) noexcept
+{
+    switch (status) {
+    case KkTrendGateStatus::Passes:
+        return "passes";
+    case KkTrendGateStatus::NoOrigin:
+        return "no_origin";
+    case KkTrendGateStatus::LayerLostAfterOrigin:
+        return "layer_lost_after_origin";
+    case KkTrendGateStatus::TooFewGrids:
+        return "too_few_grids";
+    case KkTrendGateStatus::RowExcluded:
+        return "row_excluded";
+    case KkTrendGateStatus::TrendNotPassed:
+        return "trend_not_passed";
+    case KkTrendGateStatus::UnresolvedAtFloor:
+        return "unresolved_at_floor";
+    case KkTrendGateStatus::FloorTooHigh:
+        return "floor_too_high";
+    }
+    return "trend_not_passed";
+}
+
+bool kk_layer_resolved(const KkShiftSet& set) noexcept
+{
+    return set.evidence.residual_nodes_near_edge > 0 &&
+           (set.status == KkShiftStatus::AlignmentSensitive ||
+            set.status == KkShiftStatus::StableButWrong ||
+            set.status == KkShiftStatus::ShiftStable);
+}
+
+namespace {
+
+void require_trend_sets(const std::vector<KkShiftSet>& sets, std::size_t fixed_shift)
+{
+    const auto check = [](bool ok, const char* message) {
+        if (!ok) {
+            throw std::invalid_argument(message);
+        }
+    };
+    check(!sets.empty() && fixed_shift < 5, "trend gate needs shift sets and a fixed shift");
+    check(!sets.front().rows.empty(), "trend gate needs full shift sets");
+    const KkDiagnosticRow& first = sets.front().rows.front();
+    check(first.sample.species.has_value(), "trend gate needs a species");
+    const std::size_t shifts = first.sample.gamma > 0.0 ? 7 : 5;
+    const double extent = first.grid.step * static_cast<double>(first.grid.half_nodes);
+    double previous_step = std::numeric_limits<double>::infinity();
+    for (const KkShiftSet& set : sets) {
+        check(set.rows.size() == shifts, "trend gate needs full shift sets");
+        const KkGrid& base = set.rows.front().grid;
+        check(base.step < previous_step, "trend gate needs steps from coarse to fine");
+        check(std::abs(base.step * static_cast<double>(base.half_nodes) - extent) <=
+                      1.0e-12 * extent &&
+                  base.cut_multiplier == first.grid.cut_multiplier,
+              "trend gate needs one extent and one cut");
+        previous_step = base.step;
+        for (const KkDiagnosticRow& row : set.rows) {
+            check(row.sample == first.sample && row.path == first.path &&
+                      row.rung_request == first.rung_request &&
+                      row.value.rung == first.rung_request && row.grid.step == base.step &&
+                      row.grid.half_nodes == base.half_nodes &&
+                      row.grid.cut_multiplier == base.cut_multiplier,
+                  "trend gate needs one sample, path, and rung");
+        }
+        const KkDiagnosticRow& followed = set.rows[fixed_shift];
+        check(followed.shift.kind == KkShiftKind::Fixed &&
+                  followed.grid.grid_shift ==
+                      sets.front().rows[fixed_shift].grid.grid_shift,
+              "trend gate follows one fixed shift");
+    }
+}
+
+/// Section 4.2, conditions 2 to 5, on one grid.
+[[nodiscard]] bool meets_floor_conditions(const KkShiftSet& set, const KkDiagnosticRow& row)
+{
+    const double limit = std::min(kk_tol_th_relative * std::abs(set.evidence.reference_shift),
+                                  kk_tol_th_absolute);
+    const double shift_error = std::max(set.evidence.reference_shift_error,
+                                        kk_trend_floor(PrecisionRung::Fp64, 0.0, 0.0));
+    // Written so that a NaN fails.
+    return kk_row_usable(row) && std::abs(row.re - row.reference) <= kk_tol_abs &&
+           std::abs(row.shift.thermal_shift - set.evidence.reference_shift) <= limit &&
+           row.reference_error <= kk_tol_ref && shift_error <= kk_tol_ref &&
+           shift_error <= 0.1 * limit;
+}
+
+}  // namespace
+
+KkTrendGate evaluate_kk_trend_gate(const std::vector<KkShiftSet>& sets, std::size_t fixed_shift)
+{
+    require_trend_sets(sets, fixed_shift);
+    const KkDiagnosticRow& first = sets.front().rows[fixed_shift];
+    KkTrendGate gate;
+    gate.species = *first.sample.species;
+    gate.tau = first.sample.tau;
+    gate.path = first.path;
+    gate.rung = first.value.rung;
+    gate.grid_shift = first.grid.grid_shift;
+    gate.origin_rule =
+        first.path == KkDiagnosticPath::Excised && gate.species != KkSpecies::IonFe;
+
+    const std::size_t grids = sets.size();
+    std::size_t start = 0;
+    while (gate.origin_rule && start < grids && !kk_layer_resolved(sets[start])) {
+        ++start;
+    }
+    if (start < grids) {
+        gate.origin = start;
+    }
+
+    const auto changes = [&](std::size_t begin, std::size_t end, bool excluded) {
+        std::vector<double> re;
+        std::vector<UnpackedFP256> re256;
+        for (std::size_t i = begin; i < end; ++i) {
+            re.push_back(sets[i].rows[fixed_shift].re);
+            re256.push_back(sets[i].rows[fixed_shift].value.re256);
+        }
+        return gate.rung == PrecisionRung::Fp64 ? evaluate_kk_trend(re, excluded)
+                                                : evaluate_kk_trend(gate.rung, re256, excluded);
+    };
+    for (KkTrendStep step : changes(0, std::min(start + 1, grids), false)) {
+        step.status = KkTrendStatus::NotEvaluated;
+        gate.steps.push_back({step, true});
+    }
+    if (!gate.origin) {
+        return gate;
+    }
+
+    bool excluded = false;
+    bool layer_lost = false;
+    bool conditions = grids - start >= kk_trend_min_grids;
+    for (std::size_t i = start; i < grids; ++i) {
+        const KkDiagnosticRow& row = sets[i].rows[fixed_shift];
+        excluded = excluded || !kk_row_usable(row);
+        layer_lost = layer_lost || (gate.origin_rule && !kk_layer_resolved(sets[i]));
+        conditions = conditions && meets_floor_conditions(sets[i], row);
+    }
+    const std::vector<KkTrendStep> judged = changes(start, grids, excluded);
+    bool all_at_floor = !judged.empty();
+    bool floor_below_shift = true;
+    for (const KkTrendStep& step : judged) {
+        gate.steps.push_back({step, false});
+        all_at_floor = all_at_floor && step.trend_floor_reached;
+        floor_below_shift =
+            floor_below_shift &&
+            step.floor < 0.1 * std::abs(sets[start].evidence.reference_shift);
+    }
+    gate.unresolved_at_floor = !judged.empty() && judged.front().trend_floor_reached;
+    gate.floor_conditions_met = all_at_floor && conditions && floor_below_shift;
+
+    if (layer_lost) {
+        gate.status = KkTrendGateStatus::LayerLostAfterOrigin;
+    } else if (excluded) {
+        gate.status = KkTrendGateStatus::RowExcluded;
+    } else if (grids - start < kk_trend_min_grids) {
+        gate.status = KkTrendGateStatus::TooFewGrids;
+    } else if (all_at_floor) {
+        gate.status = gate.floor_conditions_met ? KkTrendGateStatus::Passes
+                                                : KkTrendGateStatus::UnresolvedAtFloor;
+    } else if (!kk_trend_passes(judged)) {
+        gate.status = KkTrendGateStatus::TrendNotPassed;
+    } else if (judged.back().status == KkTrendStatus::FloorReached && !floor_below_shift) {
+        gate.status = KkTrendGateStatus::FloorTooHigh;
+    } else {
+        gate.status = KkTrendGateStatus::Passes;
+    }
+    return gate;
+}
+
+std::string format_kk_trend_gate(const KkTrendGate& gate)
+{
+    std::ostringstream out;
+    out << std::scientific << std::setprecision(16);
+    const auto number = [&out](double value) {
+        if (std::isfinite(value)) {
+            out << value;
+        } else {
+            out << "\"n/a\"";
+        }
+    };
+    out << "{\"schema\":\"lindhard.phase1.kk_trend_gate.v1\",\"audit_only\":1"
+        << ",\"tolerance\":\"v5\",\"species\":\"" << kk_species_name(gate.species)
+        << "\",\"tau\":";
+    number(gate.tau);
+    out << ",\"diagnostic_path\":\""
+        << (gate.path == KkDiagnosticPath::FdOnly ? "fd_only" : "excised")
+        << "\",\"rung\":\"" << rung_name(gate.rung) << "\",\"grid_shift\":";
+    number(gate.grid_shift);
+    out << ",\"origin_rule\":" << (gate.origin_rule ? 1 : 0) << ",\"trend_origin\":";
+    if (gate.origin) {
+        out << *gate.origin;
+    } else {
+        out << "\"n/a\"";
+    }
+    out << ",\"steps\":[";
+    for (std::size_t i = 0; i < gate.steps.size(); ++i) {
+        const KkTrendGateStep& step = gate.steps[i];
+        out << (i == 0 ? "" : ",") << "{\"trend_change\":";
+        number(step.trend.change);
+        out << ",\"trend_floor\":";
+        number(step.trend.floor);
+        out << ",\"trend_floor_reached\":" << (step.trend.trend_floor_reached ? 1 : 0)
+            << ",\"trend_status\":\""
+            << (step.pre_resolution ? "pre_resolution"
+                                    : kk_trend_status_name(step.trend.status))
+            << "\"}";
+    }
+    out << "],\"unresolved_at_floor\":" << (gate.unresolved_at_floor ? 1 : 0)
+        << ",\"floor_conditions_met\":" << (gate.floor_conditions_met ? 1 : 0)
+        << ",\"trend_gate\":\"" << kk_trend_gate_status_name(gate.status)
+        << "\",\"t_min\":\"not_established\",\"allow_promote\":0"
+        << ",\"physics_sc_claimed\":0}";
+    return out.str();
+}
+
 std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
 {
     const bool has_trend = row.trend.status != KkTrendStatus::NotEvaluated;

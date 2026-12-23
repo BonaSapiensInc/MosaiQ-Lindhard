@@ -12,6 +12,7 @@
 #include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/PrecisionRung.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -298,6 +299,70 @@ struct KkShiftSet {
                                                const KkGrid& grid,
                                                KkDiagnosticPath path,
                                                const PrecisionRequest& request = {});
+
+/// tolerance_draft_v5.md sections 3 and 4, for runs started after v5 only. This is the
+/// trend gate alone: every other limit, including tol_abs and tol_th on the production
+/// row, must still be checked. evaluate_kk_trend and kk_trend_passes stay on v3.
+inline constexpr double kk_tol_abs = 1.0e-6;
+inline constexpr std::size_t kk_trend_min_grids = 3;
+
+enum class KkTrendGateStatus {
+    Passes,
+    /// No step resolves the thermal layer.
+    NoOrigin,
+    /// A step finer than the origin is layer_missed or unresolved.
+    LayerLostAfterOrigin,
+    TooFewGrids,
+    /// A judged row is held or excluded.
+    RowExcluded,
+    /// The v3 rule fails or has no decreasing or floor_reached end.
+    TrendNotPassed,
+    /// Every judged change is at the floor and section 4.2 does not hold.
+    UnresolvedAtFloor,
+    /// A floor_reached end whose floor is not below 0.1 times the reference shift (v3 3.3).
+    FloorTooHigh,
+};
+
+[[nodiscard]] const char* kk_trend_gate_status_name(KkTrendGateStatus status) noexcept;
+
+struct KkTrendGateStep {
+    /// The status is NotEvaluated where pre_resolution is set.
+    KkTrendStep trend{};
+    /// The change ends at or before the origin. It counts neither for nor against.
+    bool pre_resolution{false};
+};
+
+struct KkTrendGate {
+    KkSpecies species{KkSpecies::ElectronMajority};
+    double tau{0.0};
+    KkDiagnosticPath path{KkDiagnosticPath::Excised};
+    PrecisionRung rung{PrecisionRung::Fp64};
+    double grid_shift{0.0};
+    /// True for electrons on the excised path. Other sequences start at the first grid.
+    bool origin_rule{false};
+    /// Index of the first judged grid. Empty if no step qualifies.
+    std::optional<std::size_t> origin{};
+    /// steps[i] is the change from grid i to grid i+1.
+    std::vector<KkTrendGateStep> steps{};
+    /// The first judged change is at or below the floor. Stays set even if the gate passes.
+    bool unresolved_at_floor{false};
+    /// All of section 4.2 holds. Evaluated only when every judged change is at the floor.
+    bool floor_conditions_met{false};
+    KkTrendGateStatus status{KkTrendGateStatus::NoOrigin};
+};
+
+/// The near-edge count is positive at every shift, and the status is alignment_sensitive,
+/// stable_but_wrong, or shift_stable.
+[[nodiscard]] bool kk_layer_resolved(const KkShiftSet& set) noexcept;
+
+/// sets holds one full shift set per step, coarsest first, for one sample, path, rung,
+/// extent, and cut. fixed_shift (0 to 4) picks the fixed shift the trend follows. The
+/// sample needs a species. Throws on a set that breaks these rules.
+[[nodiscard]] KkTrendGate evaluate_kk_trend_gate(const std::vector<KkShiftSet>& sets,
+                                                 std::size_t fixed_shift = 0);
+
+/// Schema lindhard.phase1.kk_trend_gate.v1. A separate line; the row schema is unchanged.
+[[nodiscard]] std::string format_kk_trend_gate(const KkTrendGate& gate);
 
 /// tolerance_draft_v4.md tol_rung.
 inline constexpr double kk_tol_rung_128_64 = 1.0e-12;

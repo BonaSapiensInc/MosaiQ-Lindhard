@@ -36,7 +36,7 @@ The current code cannot run the whole plan. Each item needs a later directive th
 | `residual_nodes_near_edge` and `shift_status` fields | **Available**, audit only. See [`row_gate_fields_note.md`](row_gate_fields_note.md) | Stage 1 |
 | Variable grid on Fp128 / Fp256 | **Available**, audit only. See [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Stages 4, 5 |
 | Temperatures outside the ladder on all rungs | **Available** through the audit diagnostic path. The ladder runner keeps its seven fixed temperatures | Stages 2, 4 |
-| Trend origin, `pre_resolution`, and `unresolved_at_floor` fields | Not coded. Required by v5 §3 and §4 | Any run under v5 |
+| Trend origin, `pre_resolution`, and `unresolved_at_floor` fields | **Available**, audit only. See [`trend_gate_fields_note.md`](trend_gate_fields_note.md) | Any run under v5 |
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
 | Run HEAD in the log | `git_lindhard` is a fixed default SHA | All |
 
@@ -196,7 +196,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Code the missing v5 trend fields in §2 before the remaining stages.
+**Proposal.** The v5 trend fields in §2 are now available. Fix the step list before running the remaining stages.
 
 ---
 
