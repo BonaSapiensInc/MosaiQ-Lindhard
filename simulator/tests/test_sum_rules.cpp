@@ -31,7 +31,6 @@ namespace {
 using namespace mosaiq;
 
 inline constexpr double ion_mass_ratio = 1836.15267343;
-inline constexpr double coulomb_softening = 0.01;
 
 inline constexpr double rs = 2.0;
 inline constexpr double T_kelvin = 10000.0;
@@ -68,17 +67,6 @@ inline constexpr double tolerance_chi_f_sum_moment = 0.02;
     return constants::temperature_kelvin_to_hartree(T) / E_F;
 }
 
-[[nodiscard]] BarePotentials<> coulomb_potentials_rational(double q) noexcept
-{
-    const double q_sq = q * q + coulomb_softening * coulomb_softening;
-    const double v_coulomb = constants::four_pi / q_sq;
-    return BarePotentials<>{
-        v_coulomb,
-        v_coulomb,
-        -v_coulomb,
-    };
-}
-
 [[nodiscard]] BarePotentials<> noninteracting_potentials() noexcept
 {
     return BarePotentials<>{0.0, 0.0, 0.0};
@@ -96,6 +84,17 @@ struct PlasmaState {
     ReducedChemicalPotential<> gamma_i{};
     double density_of_states{};
 };
+
+/// Production v for the reduced χ̃ used in this file.
+[[nodiscard]] BarePotentials<> coulomb_potentials(double q, const PlasmaState& plasma) noexcept
+{
+    PlasmaContext context{};
+    context.n = plasma.n;
+    context.electron.k_f = plasma.k_f;
+    context.electron.E_F = plasma.E_F_e;
+    context.ion.E_F = plasma.E_F_i;
+    return reduced_coulomb_potentials(q, context);
+}
 
 [[nodiscard]] bool build_plasma_state(PlasmaState& out) noexcept
 {
@@ -342,12 +341,11 @@ void test_lindhard_f_sum_moment(const PlasmaState& plasma)
               << " (constant across q̄ at r_s = " << rs << ")\n\n";
 }
 
-/// f-sum rule: ∫ ω̄ Im[χ/(1−vχ)] dω̄ over ω̄ > 0 does not depend on v when χ is causal. The
-/// Kramers–Krönig partner of Re χ is Im χ/4 in this code's units, so that pair is used.
+/// f-sum rule: ∫ ω̄ Im[χ/(1−vχ)] dω̄ over ω̄ > 0 does not depend on v when χ is causal.
 /// At q̄ = 2 the response has no undamped pole, which a frequency grid would miss.
 [[nodiscard]] SumRuleCheck coupling_invariant_f_sum(const PlasmaState& plasma) noexcept
 {
-    const double v = coulomb_potentials_rational(q_bar_f_sum).v_ee;
+    const double v = coulomb_potentials(q_bar_f_sum, plasma).v_ee;
     constexpr double step = 0.002;
     double free_moment = 0.0;
     double screened_moment = 0.0;
@@ -358,7 +356,7 @@ void test_lindhard_f_sum_moment(const PlasmaState& plasma)
             Frequency<>{omega_bar},
             plasma.tau_e,
             plasma.gamma_e);
-        const std::complex<double> chi{chi_e.real(), 0.25 * chi_e.imag()};
+        const std::complex<double> chi{chi_e.real(), chi_e.imag()};
         free_moment -= omega_bar * chi.imag() * step;
         screened_moment -= omega_bar * (chi / (1.0 - v * chi)).imag() * step;
     }
@@ -383,15 +381,15 @@ void test_dynamic_structure_factor_sum_rules()
 
     const ChannelContext interacting_at_q_f{
         plasma,
-        coulomb_potentials_rational(q_bar_f_sum),
+        coulomb_potentials(q_bar_f_sum, plasma),
     };
     const ChannelContext interacting_at_q_ps{
         plasma,
-        coulomb_potentials_rational(q_bar_perfect_screening),
+        coulomb_potentials(q_bar_perfect_screening, plasma),
     };
     const ChannelContext interacting_at_q_comp{
         plasma,
-        coulomb_potentials_rational(q_bar_compressibility),
+        coulomb_potentials(q_bar_compressibility, plasma),
     };
     const ChannelContext noninteracting{
         plasma,
@@ -461,8 +459,8 @@ void test_dynamic_structure_factor_sum_rules()
               << "  LHS = " << moments_f.conductivity << "  RHS = " << rhs_conductivity
               << "  (screening raises |epsilon|^2 above unity; see factorization check)\n\n";
 
-    // Not asserted. This compares unlike normalizations: the same integral without coupling
-    // is moments_free.f_sum, and Im χ here is four times the causal partner of Re χ.
+    // Not asserted. The exact value is q²/2 in atomic units, which both integrals reproduce.
+    // rhs_f_sum is not that value.
     std::cout << "f-sum (67a) absolute at q_bar = " << q_bar_f_sum << "  LHS = " << moments_f.f_sum
               << "  RHS = " << rhs_f_sum << "  uncoupled LHS = " << moments_free.f_sum
               << "  (diagnostic only)\n\n";
@@ -475,6 +473,11 @@ void test_dynamic_structure_factor_sum_rules()
     print_check(conductivity_factorization);
     print_check(compressibility);
 
+    // KNOWN FAILURE since the k_F, Im χ, and v correction: `perfect` and `compressibility`.
+    // Their right-hand sides do not describe this integral. q²/(8π) lacks 1/n and is the
+    // one-component T = 0 form, while S_ee/ω at T > 0 is dominated by the ion mode. Both passed
+    // earlier only with the uncorrected constants. Step 2 replaces them with static KK and the
+    // plasma frequency at two or more r_s. Do not widen the limits or skip the checks here.
     assert_within_tolerance(f_sum);
     assert_within_tolerance(perfect);
     assert_within_tolerance(conductivity_noninteracting);

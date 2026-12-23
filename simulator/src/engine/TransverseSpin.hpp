@@ -141,7 +141,7 @@ struct TransverseSpinState {
 /// Bare dynamical transverse bubble χ_⊥⁰(q,ω)=(m/Δ)ℒ(q,ω).
 /// ω=0 recovers evaluate_transverse_bare_static. Im(q,−ω)=−Im(q,ω).
 /// For ω>0: Im χ_⊥⁰ ≥ 0 (magnetic convention; uses |m|/Δ on the spectral weight).
-/// Does not call evaluate_lindhard, Stoner, SCR λ, Zeta, Coulomb, or 7/40.
+/// Does not call evaluate_lindhard, Stoner, SCR λ, Zeta, or Coulomb.
 [[nodiscard]] inline std::complex<double> evaluate_transverse_bare_dynamic(
     const TransverseSpinState& state,
     double q_absolute,

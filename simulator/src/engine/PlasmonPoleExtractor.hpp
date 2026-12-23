@@ -68,7 +68,7 @@ struct PlasmonPoleInputs {
     WaveVector<T> q{};
     PlasmonSpeciesParams<T> electron{};
     PlasmonSpeciesParams<T> ion{};
-    BarePotentials<T> potentials{};
+    BarePotentials<T> potentials{};  ///< for reduced χ̃: use reduced_coulomb_potentials
     T wigner_seitz_radius{};  ///< r_s [a_0] — Bohm–Gross bracket anchor
 };
 
@@ -80,7 +80,7 @@ struct PlasmonPoleZetaInputs {
     WaveVector<T> q{};
     ReducedTemperature<T> tau{};
     ReducedChemicalPotential<T> gamma{};  ///< chemical potential γ = μ/E_F
-    T bare_potential{};                   ///< scalar v(q)
+    T bare_potential{};                   ///< scalar D_e v(q), for reduced χ̃
     T wigner_seitz_radius{};
     CouplingRegime<T> regime{};
     ResponsePathway pathway{ResponsePathway::ZetaRPA};

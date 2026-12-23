@@ -14,7 +14,7 @@
 
 /// Stage 5 Moriya SCR λ layer — off by default. Consumes Stage 4 spin-channel
 /// response; does not call evaluate_rpa_response, Zeta-RPA, Coulomb, or the
-/// charge static-S factor (3/(2π))·(7/40). Does not widen evaluate_lindhard /
+/// charge static-S factor 3/(2π). Does not widen evaluate_lindhard /
 /// LongitudinalSpin / TransverseSpin / StonerSpin.
 /// Design: docs/spin_polarization/00_design_plan.md Stage 5.
 
@@ -54,14 +54,14 @@ struct ScrIntegralMesh {
     int n_omega{24};
 };
 
-/// Channel / unit constant C = 1/π (Stage 5 design). Not (3/(2π))·(7/40).
+/// Channel / unit constant C = 1/π (Stage 5 design). Not 3/(2π).
 [[nodiscard]] inline constexpr double scr_m2_prefactor() noexcept
 {
     constexpr double pi = 3.14159265358979323846;
     return 1.0 / pi;
 }
 
-/// SCR Im-weight factor: always 1. Charge S uses (3/(2π))·(7/40) elsewhere — not here.
+/// SCR Im-weight factor: always 1. Charge S uses 3/(2π) elsewhere — not here.
 [[nodiscard]] inline constexpr double scr_im_weight_factor() noexcept
 {
     return 1.0;
@@ -71,7 +71,7 @@ struct ScrIntegralMesh {
 [[nodiscard]] inline constexpr double charge_static_s_normalization_factor() noexcept
 {
     constexpr double pi = 3.14159265358979323846;
-    return (3.0 / (2.0 * pi)) * (7.0 / 40.0);
+    return 3.0 / (2.0 * pi);
 }
 
 /// λ defaults off.
@@ -242,7 +242,7 @@ struct ScrIntegralMesh {
 }
 
 /// ⟨m²⟩ = (1/π) ∫_0^{q_c} q² dq ∫_0^{ω_c} dω coth(ω/(2T)) Im χ_SCR (magnetic).
-/// ScrLambda-owned mesh; no 7/40; no evaluate_rpa_response.
+/// ScrLambda-owned mesh; no evaluate_rpa_response.
 [[nodiscard]] inline double scr_mean_square_moment_integral(
     const LongitudinalSpinPair& pair,
     double I,
@@ -324,7 +324,7 @@ inline void scr_apply_control_label(
 }
 
 /// ⟨m²⟩_⊥ = (1/π) ∫_0^{q_c} q² dq ∫_0^{ω_c} dω coth(ω/(2T)) Im χ_⊥^SCR.
-/// 2nd Im path; ScrLambda-owned mesh; no 7/40; no evaluate_rpa_response.
+/// 2nd Im path; ScrLambda-owned mesh; no evaluate_rpa_response.
 [[nodiscard]] inline double scr_mean_square_moment_integral_transverse(
     const TransverseSpinState& state,
     double I,

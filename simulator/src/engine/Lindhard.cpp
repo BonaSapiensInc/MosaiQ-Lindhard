@@ -221,7 +221,8 @@ T imaginary_lindhard(WaveVector<T> q,
     const T soft_n = softplus_scaled(gamma_raw - nu_n * nu_n, tau_raw);
     const T soft_p = softplus_scaled(gamma_raw - nu_p * nu_p, tau_raw);
 
-    return -(constants::pi / q_raw) * (soft_n - soft_p);
+    // Causal partner of real_lindhard_kk: Re χ̃ = H[Im χ̃].
+    return -(constants::pi / (T{4} * q_raw)) * (soft_n - soft_p);
 }
 
 template<ScalarPhysical T>

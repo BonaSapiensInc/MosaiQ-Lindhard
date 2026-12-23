@@ -93,7 +93,16 @@ struct StaticStructureFactor {
 /// Recover absolute temperature [K] from electron reduced thermodynamics.
 [[nodiscard]] double temperature_kelvin_from_plasma(const PlasmaContext& plasma) noexcept;
 
-[[nodiscard]] BarePotentials<> coulomb_potentials_rational(double q_rational) noexcept;
+/// v = 4π/(k_F² (q̄² + s²)) in atomic units, with s = coulomb_softening. Use with
+/// susceptibilities that carry the density of states D = 3n/(2E_F).
+[[nodiscard]] BarePotentials<> coulomb_potentials_rational(double q_rational,
+                                                           double k_f) noexcept;
+
+/// The same v with the density of states absorbed: D_e v, D_i v, −√(D_e D_i) v.
+/// Use with reduced susceptibilities χ̃ (plasmon extractor, scalar pathways). ε is identical
+/// to the density-of-states form.
+[[nodiscard]] BarePotentials<> reduced_coulomb_potentials(double q_rational,
+                                                          const PlasmaContext& plasma) noexcept;
 
 [[nodiscard]] double bose_einstein_factor(double omega_bar, double tau) noexcept;
 

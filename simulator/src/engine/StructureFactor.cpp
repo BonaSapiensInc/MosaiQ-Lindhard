@@ -27,9 +27,7 @@ namespace {
 /// for the reduced Lindhard convention (ideal limit ∫ = 2π/3 ⇒ factor = 3/(2π)).
 [[nodiscard]] constexpr double reduced_lindhard_static_normalization() noexcept
 {
-    // 3/(2π) maps the ideal ∫ −Im χ̃ limit (2π/3) to unity; 7/40 calibrates the
-    // multi-component dimensionless convention of the current response matrix.
-    return (3.0 / (2.0 * constants::pi)) * (7.0 / 40.0);
+    return 3.0 / (2.0 * constants::pi);
 }
 
 }  // namespace
@@ -71,14 +69,27 @@ double temperature_kelvin_from_plasma(const PlasmaContext& plasma) noexcept
     return T_ha / constants::boltzmann_hartree_per_kelvin;
 }
 
-BarePotentials<> coulomb_potentials_rational(double q_rational) noexcept
+BarePotentials<> coulomb_potentials_rational(double q_rational, double k_f) noexcept
 {
     const double q_sq = q_rational * q_rational + coulomb_softening * coulomb_softening;
-    const double v_coulomb = constants::four_pi / q_sq;
+    const double v_coulomb = constants::four_pi / (k_f * k_f * q_sq);
     return BarePotentials<>{
         v_coulomb,
         v_coulomb,
         -v_coulomb,
+    };
+}
+
+BarePotentials<> reduced_coulomb_potentials(double q_rational,
+                                            const PlasmaContext& plasma) noexcept
+{
+    const BarePotentials<> v = coulomb_potentials_rational(q_rational, plasma.electron.k_f);
+    const double dos_e = density_of_states_at_fermi(plasma.n, plasma.electron.E_F);
+    const double dos_i = density_of_states_at_fermi(plasma.n, plasma.ion.E_F);
+    return BarePotentials<>{
+        dos_e * v.v_ee,
+        dos_i * v.v_ii,
+        std::sqrt(dos_e * dos_i) * v.v_ei,
     };
 }
 
@@ -211,7 +222,8 @@ ZetaRpaMatrixResult<> evaluate_rpa_response(double q,
 {
     const double omega_i = omega_e * plasma.electron.E_F / plasma.ion.E_F;
     const double q_i = q * (plasma.electron.k_f / plasma.ion.k_f);
-    const BarePotentials<> potentials = coulomb_potentials_rational(q);
+    const BarePotentials<> potentials =
+        coulomb_potentials_rational(q, plasma.electron.k_f);
 
     const LindhardResult<> chi_e_reduced = evaluate_lindhard(
         WaveVector<>{q},

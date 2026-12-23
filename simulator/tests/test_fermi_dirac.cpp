@@ -55,9 +55,12 @@ void test_chemical_potential_zero_temperature_limit()
 
     assert(gamma.has_value());
     assert(std::isfinite(gamma->raw()));
-    // Low-τ limit: γ remains O(1) and approaches unity from above for rs = 3.
-    assert(gamma->raw() > 1.0);
-    assert(gamma->raw() < 1.5);
+    // Sommerfeld: γ = 1 − π²τ²/12 + O(τ⁴), so γ approaches unity from below. This holds only
+    // when k_F and n describe the same Fermi surface.
+    const double sommerfeld =
+        1.0 - constants::pi * constants::pi * tau.raw() * tau.raw() / 12.0;
+    assert(gamma->raw() < 1.0);
+    assert(std::abs(gamma->raw() - sommerfeld) < 1.0e-12);
     std::cout << "γ (τ=1e-4, rs=3) = " << gamma->raw() << '\n';
 }
 

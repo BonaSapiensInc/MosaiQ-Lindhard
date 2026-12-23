@@ -83,8 +83,9 @@ void print(const KkDiagnosticRow& row)
 }
 
 /// The audit grid is frozen. The first block pins it. Production Re chi left this grid at
-/// tau > 0, so the ladder is a historical record. The rest checks that Im chi and the
-/// tau = 0 real part still agree bit for bit, that the frozen rung still equals the
+/// tau > 0, so the ladder is a historical record. Im chi later took the prefactor pi/(4q), so
+/// it is a quarter of the frozen one. The rest checks that relation and the tau = 0 real part
+/// bit for bit, that the frozen rung still equals the
 /// independently coded audit sums, and that production agrees with the reference.
 /// Do not fix a failure here by changing the frozen values.
 void legacy_grid_freeze()
@@ -125,7 +126,7 @@ void legacy_grid_freeze()
                     mosaiq::ReducedTemperature<double>{tau},
                     mosaiq::ReducedChemicalPotential<double>{gamma});
                 const auto frozen = evaluate_kk_on_rung(PrecisionRung::Fp64, q, omega, tau, gamma);
-                same_im = same_im && same_bits(frozen.im, production.imag());
+                same_im = same_im && same_bits(0.25 * frozen.im, production.imag());
                 KkSample s;
                 s.q_bar = q;
                 s.omega_bar = omega;
@@ -149,7 +150,7 @@ void legacy_grid_freeze()
     std::cout << "legacy_freeze compared=" << compared << " frozen_vs_audit=" << worst_frozen
               << " production_error=" << worst_production << " legacy_error=" << worst_legacy
               << '\n';
-    require(same_im, "drift guard: Im chi equals the frozen rung bit for bit");
+    require(same_im, "drift guard: Im chi equals a quarter of the frozen rung bit for bit");
     require(same_cold, "drift guard: Re chi at tau=0 equals the frozen rung bit for bit");
     require(worst_frozen < 1.0e-13, "frozen Fp64 rung equals the audit sums");
     require(worst_production < 1.0e-10, "production Re chi matches the reference at tau > 0");

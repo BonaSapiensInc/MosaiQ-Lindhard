@@ -4,7 +4,7 @@
  *
  * Export spin-polarization (Stages 3–5) diagnostic tables under
  * repo-root output/spin-polarization/. Does not call Zeta-RPA, Coulomb, or
- * (3/(2π))·(7/40). λ default remains off.
+ * 3/(2π). λ default remains off.
  * Design: docs/spin_polarization/00_design_plan.md Stages 3–5.
  * ========================================================================== */
 

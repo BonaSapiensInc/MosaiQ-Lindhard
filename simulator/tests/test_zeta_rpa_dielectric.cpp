@@ -39,7 +39,7 @@ using namespace mosaiq;
         .gamma_plasma = gamma_plasma,
         .tau = plasma.electron.tau.raw(),
     };
-    const double v = coulomb_potentials_rational(q).v_ee;
+    const double v = reduced_coulomb_potentials(q, plasma).v_ee;
 
     zeta_out = PlasmonPoleZetaInputs<>{
         .q = WaveVector<>{q},
@@ -188,7 +188,7 @@ void test_standard_two_component_unchanged_api()
                 .fermi_energy = plasma.ion.E_F,
                 .mass = plasma.ion.mass,
             },
-        .potentials = coulomb_potentials_rational(0.5),
+        .potentials = reduced_coulomb_potentials(0.5, plasma),
         .wigner_seitz_radius = 2.0,
     };
 

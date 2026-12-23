@@ -120,7 +120,7 @@ int main()
     require(std::abs(wrapped0.real() - bare.real()) < 1.0e-15,
             "test-local wrap with I=0 returns bare chi0");
 
-    // Isolation note: this test does not call SumRules / Zeta / coulomb / 7/40.
+    // Isolation note: this test does not call SumRules / Zeta / coulomb.
     // Contract check: LongitudinalSpin Path A still builds the same densities.
     const auto long_pair = mosaiq::make_polarized_longitudinal_pair_from_zeta(
         n, zeta, /*kT=*/0.0, /*gamma_up=*/1.0, /*gamma_down=*/1.0);

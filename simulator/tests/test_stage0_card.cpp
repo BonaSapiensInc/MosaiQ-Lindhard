@@ -127,12 +127,12 @@ int main()
     const double re0 = cold_re(q_ref, w0, 1.0);
     const double sinc128 = sinc_of_im(q_ref, w0, 0.0, 1.0, 128);
     const double sinc1024 = sinc_of_im(q_ref, w0, 0.0, 1.0, 1024);
-    const double minus_four_re = -4.0 * re0;
+    const double minus_re = -re0;
     std::cout << "q=1 w=0 cold Re = " << re0 << '\n';
     std::cout << "sinc(Im) N=128 = " << sinc128
-              << "  delta(-4 Re) = " << (sinc128 - minus_four_re) << '\n';
+              << "  delta(-Re) = " << (sinc128 - minus_re) << '\n';
     std::cout << "sinc(Im) N=1024 = " << sinc1024
-              << "  delta(-4 Re) = " << (sinc1024 - minus_four_re) << '\n';
+              << "  delta(-Re) = " << (sinc1024 - minus_re) << '\n';
 
     const auto im_tau0 = [](double w) {
         return imaginary_lindhard(WaveVector<>{1.0},
@@ -142,18 +142,18 @@ int main()
     };
     const double h_im = manuscript_hilbert(im_tau0, 0.0, 8.0, 400000);
     std::cout << "H[production Im](0) = " << h_im
-              << "  4*cold Re = " << (4.0 * re0)
-              << "  delta = " << (h_im - 4.0 * re0) << '\n';
+              << "  cold Re = " << re0
+              << "  delta = " << (h_im - re0) << '\n';
 
     require(std::abs(re0 + 0.9119796082505411) < 1.0e-9, "cold Re at q=1, w=0");
     require(std::abs(sinc1024 - re0) > 1.0, "sinc(Im) N=1024 is not cold Re");
     require(std::abs(sinc128 - re0) > 1.0, "sinc(Im) N=128 is not cold Re");
-    require(std::abs(sinc1024 - minus_four_re) < 2.0e-2,
-            "sinc(Im) N=1024 tracks -4 * cold Re");
-    require(std::abs(sinc128 - minus_four_re) < 8.0e-2,
-            "sinc(Im) N=128 tracks -4 * cold Re within 0.08");
-    require(std::abs(h_im - 4.0 * re0) < 2.0e-3,
-            "manuscript kernel of production Im is 4 * cold Re");
+    require(std::abs(sinc1024 - minus_re) < 5.0e-3,
+            "sinc(Im) N=1024 tracks -1 * cold Re");
+    require(std::abs(sinc128 - minus_re) < 2.0e-2,
+            "sinc(Im) N=128 tracks -1 * cold Re within 0.02");
+    require(std::abs(h_im - re0) < 5.0e-4,
+            "manuscript kernel of production Im is cold Re");
 
     const double re_small = cold_re(0.05, 0.0, 1.0);
     const double sinc_small = sinc_of_im(0.05, 0.0, 0.0, 1.0, 1024);
@@ -184,8 +184,8 @@ int main()
     std::cout << "Im engine = " << im_engine
               << "  Im manuscript (πτ)/(4q) = " << im_manuscript
               << "  ratio = " << (im_engine / im_manuscript) << '\n';
-    require(std::abs(im_engine / im_manuscript + 4.0) < 1.0e-12,
-            "production Im / manuscript Im = -4");
+    require(std::abs(im_engine / im_manuscript + 1.0) < 1.0e-12,
+            "production Im / manuscript Im = -1");
 
     // Finite-τ frequency Hilbert of production Im, then production Re and the historical
     // N=128 ξ-sum versus an independent principal-value integral of L.
@@ -202,12 +202,11 @@ int main()
         ReducedChemicalPotential<>{1.0});
     std::cout << "tau=0.05 q=1 w=0  H[Im] = " << h_im_warm
               << "  production Re = " << re_warm_q1
-              << "  H[Im]/4 = " << (h_im_warm / 4.0)
-              << "  delta(H/4 - production) = " << (h_im_warm / 4.0 - re_warm_q1)
+              << "  delta(H - production) = " << (h_im_warm - re_warm_q1)
               << '\n';
 
-    require(std::abs(h_im_warm / 4.0 - re_warm_q1) < 1.0e-10,
-            "production Re at tau=0.05 is H[production Im]/4");
+    require(std::abs(h_im_warm - re_warm_q1) < 1.0e-10,
+            "production Re at tau=0.05 is H[production Im]");
 
     const auto log_l = [=](double s) { return fermi_log(s, 1.0, tau_legacy); };
     const double xi_small = 0.5 * 0.02;

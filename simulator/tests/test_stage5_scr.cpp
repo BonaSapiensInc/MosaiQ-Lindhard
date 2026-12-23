@@ -66,9 +66,9 @@ int main()
     std::cout << std::scientific;
 
     require(scr_lambda_default() == 0.0, "SCR lambda defaults to off (0)");
-    require(scr_im_weight_factor() == 1.0, "SCR Im weight factor is 1 (no 7/40)");
+    require(scr_im_weight_factor() == 1.0, "SCR Im weight factor is 1");
     require(std::abs(scr_im_weight_factor() - charge_static_s_normalization_factor()) > 1.0e-6,
-            "SCR Im weight is not charge static-S (3/2pi)*(7/40)");
+            "SCR Im weight is not charge static-S 3/(2pi)");
     require(std::abs(scr_m2_prefactor() - (1.0 / 3.14159265358979323846)) < 1.0e-15,
             "SCR m2 prefactor C is 1/pi");
 
@@ -157,10 +157,11 @@ int main()
     require(std::abs(T_scr.real()) < std::abs(chi_T4.real()),
             "SCR suppresses Stage 4 transverse enhancement");
 
-    // --- (3) 7/40 not used on SCR path ---
+    // --- (3) charge static-S factor not used on SCR path ---
     require(std::abs(scr_im_weight_factor() - 1.0) < 1.0e-15, "SCR path weight is exactly 1");
-    require(charge_static_s_normalization_factor() < 0.1,
-            "charge S factor is the known (3/2pi)*(7/40) scale");
+    require(std::abs(charge_static_s_normalization_factor() -
+                     3.0 / (2.0 * 3.14159265358979323846)) < 1.0e-15,
+            "charge S factor is 3/(2pi)");
     require(std::abs(scr_m2_prefactor() - charge_static_s_normalization_factor()) > 1.0e-6,
             "integral C=1/pi is not charge static-S normalization");
 

@@ -141,7 +141,7 @@ void print_pathway_header(ResponsePathway pathway, bool strong_coupling) noexcep
             .fermi_energy = plasma.ion.E_F,
             .mass = plasma.ion.mass,
         },
-        .potentials = coulomb_potentials_rational(q),
+        .potentials = reduced_coulomb_potentials(q, plasma),
         .wigner_seitz_radius = rs,
     };
 }
@@ -198,6 +198,7 @@ void write_run_header(std::ostream& out,
     out << "# omega column: electron reduced units [E_F/e/hbar]\n";
     out << "# chi_i evaluated at ion phase-space (q_i, omega_i); axes use electron (q, omega_e)\n";
     out << "# chi_ei = chi_e * v_ei * chi_i (bare bilinear coupling, Eq. response-ei numerator)\n";
+    out << "# v_ei = -sqrt(D_e D_i) 4 pi / (k_F^2 q^2), softened; chi_ei is reduced by sqrt(D_e D_i)\n";
     out << "# columns: q omega_e Re_chi_e Im_chi_e Re_chi_i Im_chi_i Re_chi_ei Im_chi_ei\n";
     out << std::scientific << std::setprecision(12);
 
@@ -207,7 +208,7 @@ void write_run_header(std::ostream& out,
     std::size_t rows_written = 0;
     for (double q = default_q_min; q <= dynamic_sq_q_max + 0.5 * default_q_step;
          q += default_q_step) {
-        const BarePotentials<> potentials = coulomb_potentials_rational(q);
+        const BarePotentials<> potentials = reduced_coulomb_potentials(q, plasma);
         const double q_i = q * q_scale;
 
         for (double omega_e = default_omega_min;
@@ -621,7 +622,7 @@ int run_gamma_sweep_mode(double rs,
               << " q points...\n";
 
     for (double q = default_q_min; q <= default_q_max + 0.5 * default_q_step; q += default_q_step) {
-        const double v = coulomb_potentials_rational(q).v_ee;
+        const double v = reduced_coulomb_potentials(q, plasma).v_ee;
         const double bohm_gross = PlasmonPoleExtractor::bohm_gross_frequency(
             WaveVector<>{q}, plasma.electron.tau, rs);
 
@@ -676,7 +677,7 @@ int run_gamma_sweep_mode(double rs,
     std::cerr << "  Zeta-RPA roots:       " << zeta_roots << " / " << total_q << '\n';
 
     for (double q = default_q_min; q <= 4.0 + 0.5 * default_q_step; q += default_q_step) {
-        const double v = coulomb_potentials_rational(q).v_ee;
+        const double v = reduced_coulomb_potentials(q, plasma).v_ee;
         for (double omega = default_omega_min; omega <= default_omega_max + 0.5 * default_omega_step;
              omega += default_omega_step) {
             const LindhardResult<> chi_l = evaluate_lindhard(

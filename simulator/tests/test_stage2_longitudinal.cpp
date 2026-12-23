@@ -64,9 +64,8 @@ int main()
     require(std::abs(pair.down.n - 0.5 * n) < 1.0e-15, "n_down = n/2");
 
     // --- Gate 1: k_{Fσ}(n/2) = (3 π² n)^{1/3} ---
-    // fermi_wavevector_from_rs is the charge-path helper only; it must not define
-    // k_{Fσ}. With the locked legacy nine_pi_over_four_cbrt it is not equal to
-    // (3 π² n)^{1/3}; Stage 2 does not retune that constant.
+    // fermi_wavevector_from_rs is the charge-path helper. Its prefactor is (9π/4)^{1/3}, so
+    // both definitions give the same surface in the unpolarized limit.
     const double k_F_sigma = fermi_wavevector_from_spin_density(0.5 * n);
     std::cout << "k_F(rs) = " << k_F_unpol
               << "  (3 pi^2 n)^{1/3} = " << k_F_from_n
@@ -75,8 +74,8 @@ int main()
             "k_F_sigma(n/2) equals (3 pi^2 n)^{1/3}");
     require(std::abs(pair.up.k_F - k_F_sigma) < 1.0e-15, "pair.up.k_F matches helper");
     require(std::abs(pair.down.k_F - k_F_sigma) < 1.0e-15, "pair.down.k_F matches helper");
-    require(std::abs(k_F_sigma - k_F_unpol) > 1.0e-3,
-            "fermi_wavevector_from_rs is not used as k_F_sigma");
+    require(std::abs(k_F_sigma - k_F_unpol) < 1.0e-12,
+            "fermi_wavevector_from_rs equals k_F_sigma in the unpolarized limit");
 
     // --- Gate 2: reduced static Re → −1 per spin (Stage 0 card state) ---
     constexpr double q_bar = 1.0e-4;

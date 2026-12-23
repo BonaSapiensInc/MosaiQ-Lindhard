@@ -131,6 +131,11 @@ int main()
 
     for (double rs : rs_list) {
         const double tau = reduced_tau(rs, T_kelvin);
+        PlasmaContext plasma{};
+        if (!build_plasma_context(rs, T_kelvin, plasma)) {
+            std::cerr << "Error: failed to initialize plasma state.\n";
+            return EXIT_FAILURE;
+        }
         for (double gamma_plasma : gamma_list) {
             const CouplingRegime<> regime{
                 .rs = rs,
@@ -148,7 +153,7 @@ int main()
                 double max_abs_exp = 0.0;
 
                 for (double q = 0.2; q <= 2.0001; q += 0.4) {
-                    const double v0 = coulomb_potentials_rational(q).v_ee;
+                    const double v0 = reduced_coulomb_potentials(q, plasma).v_ee;
                     for (double omega = 0.2; omega <= 2.0001; omega += 0.4) {
                         const LindhardResult<> chi_l = evaluate_lindhard(
                             WaveVector<>{q},

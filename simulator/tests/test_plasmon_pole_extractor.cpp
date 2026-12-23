@@ -10,6 +10,7 @@
 
 #include "core/Concepts.hpp"
 #include "engine/PlasmonPoleExtractor.hpp"
+#include "engine/StructureFactor.hpp"
 #include "physics/ChemicalPotential.hpp"
 #include "physics/Constants.hpp"
 
@@ -22,7 +23,6 @@ namespace {
 using namespace mosaiq;
 
 inline constexpr double ion_mass_ratio = 1836.15267343;
-inline constexpr double coulomb_softening = 0.01;
 
 [[nodiscard]] double number_density_from_rs(double rs) noexcept
 {
@@ -37,17 +37,6 @@ inline constexpr double coulomb_softening = 0.01;
 [[nodiscard]] double reduced_temperature_from_kelvin(double T_kelvin, double E_F) noexcept
 {
     return constants::temperature_kelvin_to_hartree(T_kelvin) / E_F;
-}
-
-[[nodiscard]] BarePotentials<> coulomb_potentials_rational(double q_rational) noexcept
-{
-    const double q_sq = q_rational * q_rational + coulomb_softening * coulomb_softening;
-    const double v_coulomb = constants::four_pi / q_sq;
-    return BarePotentials<>{
-        v_coulomb,
-        v_coulomb,
-        -v_coulomb,
-    };
 }
 
 [[nodiscard]] bool build_inputs(double rs,
@@ -76,6 +65,12 @@ inline constexpr double coulomb_softening = 0.01;
         return false;
     }
 
+    PlasmaContext plasma{};
+    plasma.n = density;
+    plasma.electron.k_f = k_f;
+    plasma.electron.E_F = E_F_e;
+    plasma.ion.E_F = E_F_i;
+
     out = PlasmonPoleInputs<>{
         .q = WaveVector<>{q},
         .electron = PlasmonSpeciesParams<>{
@@ -90,7 +85,7 @@ inline constexpr double coulomb_softening = 0.01;
             .fermi_energy = E_F_i,
             .mass = ion_mass_ratio,
         },
-        .potentials = coulomb_potentials_rational(q),
+        .potentials = reduced_coulomb_potentials(q, plasma),
         .wigner_seitz_radius = rs,
     };
     return true;

@@ -39,11 +39,11 @@ inline constexpr double gamma_t0 = 1.0;
 inline constexpr double tau_cold = 1.0e-4;
 inline constexpr double tau_warm = 1.0e-2;
 
-inline constexpr double tolerance_im_t0_limit = 5.0e-4;
+inline constexpr double tolerance_im_t0_limit = 1.25e-4;
 inline constexpr double tolerance_re_tau_convergence = 1.0e-4;
 inline constexpr double tolerance_re_independent = 1.0e-8;
 inline constexpr double tolerance_appendix_re = 2.0;
-inline constexpr double tolerance_appendix_im = 4.0;
+inline constexpr double tolerance_appendix_im = 1.25e-4;
 
 inline constexpr const char* output_directory = "output";
 inline constexpr const char* output_filename = "output_t0_limit.dat";
@@ -107,7 +107,7 @@ inline constexpr const char* output_filename = "output_t0_limit.dat";
         }
     }
 
-    return -(constants::pi / q_bar) * magnitude;
+    return -(constants::pi / (4.0 * q_bar)) * magnitude;
 }
 
 [[nodiscard]] std::filesystem::path resolve_output_path()

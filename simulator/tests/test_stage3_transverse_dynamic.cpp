@@ -47,7 +47,7 @@ int main()
     std::cout << std::scientific;
 
     require(scr_lambda_default() == 0.0, "SCR lambda remains default off");
-    require(scr_im_weight_factor() == 1.0, "SCR Im weight is 1 (no 7/40 on path)");
+    require(scr_im_weight_factor() == 1.0, "SCR Im weight is 1");
 
     constexpr double rs = 2.0;
     constexpr double zeta = 0.2;  // small magnetization (SCR-compatible)

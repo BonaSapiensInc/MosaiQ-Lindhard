@@ -52,8 +52,10 @@ inline constexpr std::size_t default_kk_sinc_nodes = 128;
 /// reference value. `real_lindhard_kk` uses one formula for all τ > 0 and does not read it.
 inline constexpr double singularity_excision_tau_threshold = 2.0e-2;
 
-/// (9 pi / 4)^(1/3) — legacy FermionComponent fermi wavevector prefactor.
-inline constexpr double nine_pi_over_four_cbrt = 1.7044777697860926;
+/// (9 pi / 4)^(1/3) — legacy FermionComponent fermi wavevector prefactor, so that
+/// k_F = (3 pi^2 n)^(1/3). The value stored before the k_F ruling, 1.7044777697860926, was not
+/// this number.
+inline constexpr double nine_pi_over_four_cbrt = 1.9191582926775128;
 
 /// Legacy Fermi wavevector convention: (9 pi / 4)^(1/3) / r_s  [a_0^-1].
 [[nodiscard]] constexpr double fermi_wavevector_from_rs(double rs) noexcept
