@@ -22,7 +22,7 @@ For one species and one sample `(q̄, ω̄, γ rule)`, compare production with t
 - `T_min` may be bounded only by the tested grid of temperatures. Report it as "at or below" the lowest passing temperature if nothing below it was tested.
 - If no temperature passes, record `T_min="not_established"`. Never record `0`.
 
-Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v4.md`](tolerance_draft_v4.md) locks all of them and adds gates that also apply to `T_min`. For the thermal shift it limits both the relative error `E_th` and the absolute error.
+Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v5.md`](tolerance_draft_v5.md) locks all of them for future runs and adds gates that also apply to `T_min`. Stage 1 was judged under v4 and is not re-scored. For the thermal shift it limits both the relative error `E_th` and the absolute error.
 
 ---
 
@@ -36,7 +36,7 @@ Recorded starting point: the step is `h = √(7π/128) ≈ 0.4145`. At `γ=1` th
 2. Keep `γ=1` and shift the whole grid by a fraction of a step. This tests Fermi-edge alignment without changing the electron state, unlike the earlier `γ=(2h)²` samples. Include the two edge-aligned shifts in plan §4.4. All shifted rows are `audit_only` and non-promoting.
 3. Record kept nodes, `residual_nodes_near_edge`, and `E_th` together at every point. Judge the spread across shifts jointly with the near-edge count (plan §4.4.3).
 
-**Exit condition.** Each control has a measured effect on `E_th`, and `shift_status` is `shift_stable` at the finest step. Neither node survival nor agreement across shifts is an exit condition by itself.
+**Exit condition.** Each control has a measured effect on `E_th`, and `shift_status` is `shift_stable` at the finest step. Neither node survival nor agreement across shifts is an exit condition by itself. The ion `fd_only` secondary check is diagnostic only and does not meet this condition (v5 §5).
 
 ---
 
@@ -74,7 +74,7 @@ At fixed density, in units of the species' own `E_F`, `γ(τ)` solves
 \qquad \gamma(0)=1 .
 \]
 
-1. Solve `γ(τ)` for every ladder temperature and record the density residual of each solution. Electron rows must also pass the `γ=1` baseline comparison in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3.
+1. Solve `γ(τ)` for every ladder temperature and record the density residual of each solution. Electron rows must also pass the `γ=1` baseline comparison in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3, which v5 keeps.
 2. Expect negative `γ` on the warmer ion rows, where `τ > 1`. The audit diagnostics accept `γ ≤ 0` only with `gamma_nonpositive_audit=1`. The ladder runner rejects it. The audit-only solver is described in [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md).
 3. Re-run the input gate for each `γ(τ)`. The `|ξ²−γ| ≤ 0.05` window moves with `γ`, so a sample allowed at `γ=1` may be blocked. A blocked row stays blocked.
 4. Tabulate fixed-`γ` and fixed-density `Re χ` side by side, from both production and the reference.
@@ -136,7 +136,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** Before Stage 2, settle the questions in [`stage1_run_note.md`](stage1_run_note.md) §8.
+**Proposal.** Before Stage 2, code the new trend fields listed in [`tolerance_draft_v5.md`](tolerance_draft_v5.md) §6.
 
 ---
 

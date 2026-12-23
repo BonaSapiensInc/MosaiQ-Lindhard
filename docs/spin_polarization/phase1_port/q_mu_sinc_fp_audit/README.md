@@ -21,10 +21,11 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 | [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Audit-only variable grids on Fp128 / Fp256, with point checks |
 | [`row_gate_fields_note.md`](row_gate_fields_note.md) | Audit-only v4 baseline and shift-status fields, with point checks and open points |
 | [`stage1_run_note.md`](stage1_run_note.md) | Stage 1 audit run: results, gate outcomes, and per-species disposition |
-| [`tolerance_draft_v4.md`](tolerance_draft_v4.md) | **Current.** All limits in force, with the electron `γ=1` baseline comparison |
-| [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | Historical record. Superseded by v4, which still relies on its rounding-floor and `T_min` floor rules |
-| [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, then v4, which still relies on its explanations and definitions |
-| [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Historical record. Superseded by v2, v3, then v4 |
+| [`tolerance_draft_v5.md`](tolerance_draft_v5.md) | **Current, for future runs only.** All limits in force, with the electron trend origin, rounding-floor start, and ion secondary-check rules |
+| [`tolerance_draft_v4.md`](tolerance_draft_v4.md) | Historical record, and the version Stage 1 was judged under. Superseded by v5, which still relies on its `γ=1` baseline comparison |
+| [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | Historical record. Superseded by v4, then v5, which still relies on its rounding-floor and `T_min` floor rules |
+| [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, v4, then v5, which still relies on its explanations and definitions |
+| [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Historical record. Superseded by v2, v3, v4, then v5 |
 
 It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md):
 
@@ -64,11 +65,11 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and four tolerance drafts, of which v4 is current. Stage 1 was run once and is recorded in [`stage1_run_note.md`](stage1_run_note.md). No species passed every v4 gate. Stages 2–5 were not run. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), and [`row_gate_fields_note.md`](row_gate_fields_note.md). Other numbers quoted in this directory come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and five tolerance drafts, of which v5 is current for future runs. Stage 1 was run once and is recorded in [`stage1_run_note.md`](stage1_run_note.md). It was judged under v4, and no species passed every gate. v5 does not re-score it. Stages 2–5 were not run. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), and [`row_gate_fields_note.md`](row_gate_fields_note.md). Other numbers quoted in this directory come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
-**Proposal.** Settle the trend and `fd_only` questions in [`stage1_run_note.md`](stage1_run_note.md) §8 before relying on later stages. Each further stage needs its own directive.
+**Proposal.** Code the new trend fields listed in [`tolerance_draft_v5.md`](tolerance_draft_v5.md) §6 before any run under v5. Each further run needs its own directive.
 
 ---
 
