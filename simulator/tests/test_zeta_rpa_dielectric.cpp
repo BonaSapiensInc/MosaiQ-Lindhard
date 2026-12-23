@@ -142,28 +142,22 @@ void test_amplified_v_rpa_collapse_zeta_rescue()
     const auto rpa_state = PlasmonPoleExtractor::extract(rpa_in, policy);
     const bool rpa_failed_root = !rpa_state.has_value();
 
-    // Both roots exist. A failed search is not evidence of a shift, so it no longer passes.
-    // The RPA ε at the Zeta root is far from zero, and the distance between the roots must
-    // equal that value divided by the slope of ε. At this coupling the distance is 7.2e-5.
+    // Both plasmons exist. A failed search is not evidence of a shift, so it does not pass.
+    // Zeta multiplies v by W, so 1 − v W Re χ = 0 at its root. The RPA ε there is 1 − 1/W.
     assert(rpa_state.has_value());
+    const auto weight = evaluate_zeta_weight(ResponsePathway::ZetaRPA, zeta_in.regime);
+    assert(weight.has_value() && *weight > 1.0);
+    const double predicted_epsilon = 1.0 - 1.0 / *weight;
     assert(std::abs(eps_r.real()) > 0.5);
-    const auto eps_rpa_at = [&](double omega) {
-        return PlasmonPoleExtractor::evaluate_epsilon_scalar(rpa_in, Frequency<>{omega}).real();
-    };
-    constexpr double delta = 1.0e-5;
-    const double slope = (eps_rpa_at(zeta_state->omega_raw() + delta) -
-                          eps_rpa_at(zeta_state->omega_raw() - delta)) /
-                         (2.0 * delta);
+    assert(std::abs(eps_r.real() - predicted_epsilon) < 1.0e-8);
     const double shift = rpa_state->omega_raw() - zeta_state->omega_raw();
-    const double predicted_shift = -eps_r.real() / slope;
-    assert(std::abs(shift) > 1.0e-6);
-    assert(std::abs(shift - predicted_shift) < 1.0e-2 * std::abs(predicted_shift));
+    assert(shift < -1.0e-6);
 
     std::cout << "Amplified-v rescue OK: Gamma=" << gamma_plasma << "  v_scale=" << v_scale
               << "  omega_zeta=" << zeta_state->omega_raw()
               << "  rpa_pathological=" << (rpa_pathological ? "yes" : "no")
               << "  rpa_root=" << (rpa_failed_root ? "none" : "found")
-              << "  root_shift=" << shift << "  predicted_shift=" << predicted_shift << '\n';
+              << "  root_shift=" << shift << "  eps_rpa=" << eps_r.real() << "  predicted=" << predicted_epsilon << '\n';
 }
 
 void test_standard_two_component_unchanged_api()

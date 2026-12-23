@@ -58,6 +58,8 @@ inline constexpr double tolerance_f_sum = 1.0e-9;
 // plasma target is the leading order in q, so its limit covers the next order.
 inline constexpr double tolerance_static_kk = 1.0e-6;
 inline constexpr double tolerance_plasma_frequency = 1.0e-3;
+// The extracted plasmon is undamped at this q̄. Set before the first run.
+inline constexpr double tolerance_plasmon_damping = 1.0e-6;
 
 // Static S(q). Also set before the first run. All are absolute except the last two.
 // Debye–Hückel is classical. At these states exchange and diffraction move S by up to about 5e-4.
@@ -499,7 +501,7 @@ void test_static_kramers_kronig(const PlasmaContext& plasma)
 }
 
 /// Highest zero of Re ε, in E_F. The scan starts far above every expected root and does not
-/// use the target. PlasmonPoleExtractor::extract returns the lowest zero, which is damped.
+/// use the target. It shares no code with PlasmonPoleExtractor::extract, which is checked apart.
 template<typename Epsilon>
 [[nodiscard]] double highest_zero(const Epsilon& epsilon_real)
 {
@@ -581,6 +583,18 @@ void test_plasma_frequency(const PlasmaContext& plasma)
         return PlasmonPoleExtractor::evaluate_epsilon_scalar(scalar, Frequency<>{omega}).real();
     });
 
+    // extract() itself. Zeta multiplies v by a constant W, so its plasma term gains the factor W.
+    PlasmonPoleZetaInputs<> zeta = scalar;
+    zeta.pathway = ResponsePathway::ZetaRPA;
+    const auto weight = evaluate_zeta_weight(zeta.pathway, zeta.regime);
+    const auto extracted = PlasmonPoleExtractor::extract(pole);
+    const auto extracted_scalar = PlasmonPoleExtractor::extract(scalar);
+    const auto extracted_zeta = PlasmonPoleExtractor::extract(zeta);
+    assert(weight && extracted && extracted_scalar && extracted_zeta);
+    for (const auto& state : {*extracted, *extracted_scalar, *extracted_zeta}) {
+        assert(std::abs(state.landau_damping) <= tolerance_plasmon_damping);
+    }
+
     const double with_ions = expected(1.0 + 1.0 / plasma.ion.mass);
     for (const SumRuleCheck& check :
          {make_check("plasma frequency [Ha], structure-factor path", matrix_root * E_F, with_ions,
@@ -588,7 +602,14 @@ void test_plasma_frequency(const PlasmaContext& plasma)
           make_check("plasma frequency [Ha], extractor epsilon", extractor_root * E_F, with_ions,
                      tolerance_plasma_frequency),
           make_check("plasma frequency [Ha], scalar electron epsilon", scalar_root * E_F,
-                     expected(1.0), tolerance_plasma_frequency)}) {
+                     expected(1.0), tolerance_plasma_frequency),
+          make_check("plasma frequency [Ha], extract() two-component",
+                     extracted->omega_raw() * E_F, with_ions, tolerance_plasma_frequency),
+          make_check("plasma frequency [Ha], extract() scalar electron",
+                     extracted_scalar->omega_raw() * E_F, expected(1.0),
+                     tolerance_plasma_frequency),
+          make_check("plasma frequency [Ha], extract() scalar Zeta", extracted_zeta->omega_raw() * E_F,
+                     expected(*weight), tolerance_plasma_frequency)}) {
         print_check(check);
         assert_within_tolerance(check);
     }
@@ -690,6 +711,8 @@ void test_free_static_structure_factor()
     }
 }
 
+/// StandardRPA only. ZetaRPA weights each v_ab by its own W_ab, and W_ee W_ii ≠ W_ei² breaks
+/// neutrality at small q. That gap is open and no test covers it.
 /// At small q the three S agree up to order q², and the rest is the plasmon:
 /// S_ee + S_ii − 2 S_ei = q²(1 + m_e/m_i)/(2ω) coth(ω/2T) at the plasma frequency ω.
 void test_charge_neutrality()

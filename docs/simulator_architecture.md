@@ -333,16 +333,16 @@ at fixed wave vector `q`. The Phase 6 engine therefore reduces dispersion extrac
 ε(q, ω)       ←  evaluate_dielectric (two-component RPA determinant)
 ```
 
-The C++20 surface constrains the scalar objective through the `DielectricFunction` concept:
+The C++20 surface constrains the dielectric function through the `DielectricFunction` concept:
 
 ```cpp
 template<typename F>
 concept DielectricFunction = std::invocable<F, double> && requires(F f, double omega) {
-    { f(omega) } -> std::convertible_to<double>;
+    { f(omega) } -> std::convertible_to<std::complex<double>>;
 };
 ```
 
-Any callable satisfying this concept may be passed to the bracket and root stages; the production implementation binds `f(ω) = Re[ε(q, ω)]` via `PlasmonPoleExtractor::evaluate_epsilon`.
+Any callable satisfying this concept may be passed to the bracket and selection stages. The root stage uses its real part. The production implementation binds `f(ω) = ε(q, ω)` via `PlasmonPoleExtractor::evaluate_epsilon`.
 
 The output type `PlasmonState` records:
 
@@ -386,13 +386,14 @@ In electron reduced units (`q̄ = q/k_F`, `ω̄ = ω/E_F`, `τ = k_B T/E_F`), th
 \bar{\omega}_\mathrm{BG}^2 \approx \bar{\omega}_p^2 + 6\,\tau\,\bar{q}^2 ,
 \]
 
-where `ω̄_p = ω_p / E_F` is the reduced plasma frequency derived from the target density (via `r_s`). The routine `PlasmonPoleExtractor::bohm_gross_frequency` implements this estimate; `compute_initial_bracket` then:
+where `ω̄_p = ω_p / E_F` is the reduced plasma frequency derived from the target density (via `r_s`). The routine `PlasmonPoleExtractor::bohm_gross_frequency` implements this estimate. `bracket_upward_zeros` and `weakly_damped_zero` then:
 
-1. Performs a **deterministic forward scan** from `ω_floor`, with geometric step growth, until `Re ε` changes sign.
-2. Caps the scan at `scan_ceiling_factor × ω̄_BG` to confine the search to the plasmon sector suggested by the long-wavelength limit.
-3. Falls back to symmetric expansion about `ω̄_BG` if the forward scan does not encounter a sign change.
+1. **Scan** from `0.1 ω̄_BG` to `scan_ceiling_factor × ω̄_BG` on 512 geometric nodes. The floor lies above every ion mode. The scan passes the ceiling only while `Re ε` is still negative there.
+2. **Bracket every upward zero**, where `Re ε` goes from negative to positive. The strongly damped zero in the particle–hole continuum is a downward one and is skipped. A negative minimum between nodes is searched for, because the two zeros meet where the plasmon ends.
+3. **Solve each bracket** with Brent's method, and reject any with `|Re ε| > 10⁻⁸`.
+4. **Return the one with the smallest `|Im ε|`**, or nothing when no upward zero exists. Equal damping goes to the highest frequency.
 
-This two-stage policy prevents the root finder from wandering into unphysical regions of the `(q, ω)` plane while remaining fully deterministic: no random restarts, no adaptive heuristics that depend on wall-clock or platform.
+The search is fully deterministic: no random restarts, and nothing that depends on wall-clock or platform. Before the Step 4 transition the forward scan stopped at the first sign change, which was the damped zero.
 
 ### 10.5 Simultaneous Landau Damping Extraction
 

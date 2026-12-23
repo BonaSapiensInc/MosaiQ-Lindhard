@@ -24,13 +24,14 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace mosaiq {
 
-/// Real-part dielectric objective Re[ε(q, ω)] for bracketed root finding at fixed q.
+/// Complex dielectric function ε(q, ω) at fixed q.
 template<typename F>
 concept DielectricFunction = std::invocable<F, double> && requires(F f, double omega) {
-    { f(omega) } -> std::convertible_to<double>;
+    { f(omega) } -> std::convertible_to<std::complex<double>>;
 };
 
 /// Bracket [ω_low, ω_high] for Re[ε(q, ω)] = 0.
@@ -89,15 +90,14 @@ struct PlasmonPoleZetaInputs {
     ZetaWeightParameters weight_params{};
 };
 
+/// Geometric frequency scan, relative to the Bohm–Gross estimate ω_BG.
 template<ScalarPhysical T = double>
 struct PlasmonBracketPolicy {
-    T relative_half_width{T{0.20}};       ///< fallback symmetric half-width as fraction of ω_BG
-    T absolute_floor{T{1.0e-4}};         ///< minimum scan step in reduced ω units
-    T expansion_factor{T{1.618033988749895}};  ///< geometric step growth during scan
-    std::size_t expansion_max{32};        ///< symmetric bracket expansions (fallback)
-    std::size_t scan_max{512};           ///< deterministic forward scan budget
-    T omega_floor{T{1.0e-4}};           ///< lower frequency bound [E_F units]
-    T scan_ceiling_factor{T{3.0}};       ///< scan limit = scan_ceiling_factor × ω_BG
+    /// Above every ion mode, which lies near ω_BG √(m_e/m_i) ≈ 0.02 ω_BG, and below the electron
+    /// plasmon at any q̄ ≥ 0.001, where softening of v starts to lower it.
+    T scan_floor_factor{T{0.1}};
+    T scan_ceiling_factor{T{3.0}};  ///< Passed only while Re ε is still negative there
+    std::size_t scan_nodes{512};
 };
 
 template<ScalarPhysical T = double>
@@ -118,24 +118,31 @@ struct PlasmonPoleExtractor final {
                                                 T rs,
                                                 T mass = constants::electron_mass_amu) noexcept;
 
-    /// Physics-informed bracket: forward scan from ω_floor with Bohm–Gross ceiling,
-    /// then symmetric expansion fallback.
+    /// Brackets of every upward zero of Re ε, where Re ε goes from negative to positive as ω
+    /// rises, from low to high ω. The plasmon is an upward zero. The strongly damped zero inside
+    /// the particle–hole continuum is a downward one and is never returned.
     template<ScalarPhysical T>
-    [[nodiscard]] static std::optional<FrequencyBracket<T>> compute_initial_bracket(
-        WaveVector<T> q,
-        ReducedTemperature<T> tau,
-        T rs,
-        DielectricFunction auto epsilon_real,
-        PlasmonBracketPolicy<T> policy = {}) noexcept;
+    [[nodiscard]] static std::vector<FrequencyBracket<T>> bracket_upward_zeros(
+        T bohm_gross,
+        DielectricFunction auto epsilon,
+        PlasmonBracketPolicy<T> policy = {});
 
-    /// Locate ω_p such that Re[ε(q, ω_p)] = 0 for **two-component StandardRPA**.
-    /// Bit-stable manuscript pathway — do not alter semantics.
+    /// Root of Re ε for each upward zero, then the one with the smallest |Im ε|. Equal damping,
+    /// as when Im ε underflows, goes to the highest. Empty when no plasmon exists at this q.
+    template<ScalarPhysical T>
+    [[nodiscard]] static std::optional<PlasmonState<T>> weakly_damped_zero(
+        WaveVector<T> q,
+        T bohm_gross,
+        DielectricFunction auto epsilon,
+        PlasmonPolePolicy<T> policy = {});
+
+    /// Electron plasmon of **two-component StandardRPA**. Ion modes are not returned.
     template<ScalarPhysical T>
     [[nodiscard]] static std::optional<PlasmonState<T>> extract(
         PlasmonPoleInputs<T> inputs,
         PlasmonPolePolicy<T> policy = {}) noexcept;
 
-    /// Locate ω_p such that Re[ε_scalar(q, ω_p)] = 0 (StandardRPA or Zeta; opt-in diagnostic).
+    /// Plasmon of the scalar ε (StandardRPA, PolyLog, or Zeta; opt-in diagnostic).
     template<ScalarPhysical T>
     [[nodiscard]] static std::optional<PlasmonState<T>> extract(
         PlasmonPoleZetaInputs<T> inputs,
@@ -160,68 +167,112 @@ struct PlasmonPoleExtractor final {
 // --- template definitions (header-only hot path) ---
 
 template<ScalarPhysical T>
-std::optional<FrequencyBracket<T>> PlasmonPoleExtractor::compute_initial_bracket(
-    WaveVector<T> q,
-    ReducedTemperature<T> tau,
-    T rs,
-    DielectricFunction auto epsilon_real,
-    PlasmonBracketPolicy<T> policy) noexcept
+std::vector<FrequencyBracket<T>> PlasmonPoleExtractor::bracket_upward_zeros(
+    T bohm_gross,
+    DielectricFunction auto epsilon,
+    PlasmonBracketPolicy<T> policy)
 {
-    const T center = bohm_gross_frequency(q, tau, rs);
-    if (!std::isfinite(center) || center <= T{0}) {
-        return std::nullopt;
+    std::vector<FrequencyBracket<T>> brackets;
+    if (!std::isfinite(bohm_gross) || bohm_gross <= T{0} || policy.scan_nodes == 0 ||
+        !(policy.scan_floor_factor > T{0}) ||
+        !(policy.scan_ceiling_factor > policy.scan_floor_factor)) {
+        return brackets;
     }
+    const auto real_part = [&epsilon](T omega) {
+        return static_cast<T>(std::complex<double>{epsilon(static_cast<double>(omega))}.real());
+    };
+    const T ratio = std::pow(policy.scan_ceiling_factor / policy.scan_floor_factor,
+                             T{1} / static_cast<T>(policy.scan_nodes));
 
-    const T scan_ceiling = center * policy.scan_ceiling_factor;
-    T omega = policy.omega_floor;
-    T f_prev = epsilon_real(omega);
-    if (!std::isfinite(f_prev)) {
-        return std::nullopt;
-    }
-
-    T step = std::max(policy.absolute_floor, center * policy.relative_half_width / T{4});
-
-    for (std::size_t scan = 0; scan < policy.scan_max; ++scan) {
-        const T omega_next = std::min(omega + step, scan_ceiling);
-        const T f_next = epsilon_real(omega_next);
-
-        if (std::isfinite(f_next) && f_prev * f_next < T{0}) {
-            return FrequencyBracket<T>{
-                Frequency<T>{omega},
-                Frequency<T>{omega_next},
-            };
+    T omega_before = std::numeric_limits<T>::quiet_NaN();
+    T f_before = omega_before;
+    T omega = bohm_gross * policy.scan_floor_factor;
+    T f = real_part(omega);
+    // ε → 1 at high ω, so a negative Re ε at the ceiling means that a zero lies above it.
+    for (std::size_t node = 1;
+         node <= policy.scan_nodes || (f < T{0} && node <= 3 * policy.scan_nodes); ++node) {
+        const T omega_next = omega * ratio;
+        const T f_next = real_part(omega_next);
+        if (f < T{0} && f_next >= T{0}) {
+            brackets.push_back({Frequency<T>{omega}, Frequency<T>{omega_next}});
+        } else if (f > T{0} && f < T{1} && f <= f_before && f < f_next) {
+            // The plasmon and the damped zero meet at the largest q. Just before that, both can
+            // lie between two nodes, so look for a negative minimum.
+            T low = omega_before;
+            T high = omega_next;
+            for (int k = 0; k < 60; ++k) {
+                const T a = low + (high - low) / T{3};
+                const T b = high - (high - low) / T{3};
+                if (real_part(a) < real_part(b)) {
+                    high = b;
+                } else {
+                    low = a;
+                }
+            }
+            const T lowest = (low + high) / T{2};
+            if (real_part(lowest) < T{0}) {
+                brackets.push_back({Frequency<T>{lowest}, Frequency<T>{omega_next}});
+            }
         }
-
-        if (omega_next >= scan_ceiling) {
-            break;
-        }
-
+        omega_before = omega;
+        f_before = f;
         omega = omega_next;
-        f_prev = f_next;
-        step = std::min(step * policy.expansion_factor, scan_ceiling - omega);
+        f = f_next;
     }
+    return brackets;
+}
 
-    // Fallback: symmetric expansion about the Bohm–Gross center.
-    T half_width = std::max(policy.absolute_floor, policy.relative_half_width * center);
+template<ScalarPhysical T>
+std::optional<PlasmonState<T>> PlasmonPoleExtractor::weakly_damped_zero(
+    WaveVector<T> q,
+    T bohm_gross,
+    DielectricFunction auto epsilon,
+    PlasmonPolePolicy<T> policy)
+{
+    constexpr double residual_max = 1.0e-8;
+    const auto real_part = [&epsilon](double omega) {
+        return std::complex<double>{epsilon(omega)}.real();
+    };
 
-    for (std::size_t attempt = 0; attempt <= policy.expansion_max; ++attempt) {
-        const T low_raw = std::max(policy.omega_floor, center - half_width);
-        const T high_raw = std::min(scan_ceiling, center + half_width);
-
-        const T f_low = epsilon_real(low_raw);
-        const T f_high = epsilon_real(high_raw);
-
-        if (std::isfinite(f_low) && std::isfinite(f_high) && f_low * f_high < T{0}) {
-            return FrequencyBracket<T>{
-                Frequency<T>{low_raw},
-                Frequency<T>{high_raw},
-            };
+    std::optional<PlasmonState<T>> selected;
+    for (const auto& bracket : bracket_upward_zeros(bohm_gross, epsilon, policy.bracket)) {
+        double low = static_cast<double>(bracket.low.raw());
+        double high = static_cast<double>(bracket.high.raw());
+        // Scaled so that Brent's absolute tolerance suits any |Re ε|.
+        const double scale = std::max(std::abs(real_part(low)), std::abs(real_part(high)));
+        if (!(scale > 0.0) || !std::isfinite(scale)) {
+            continue;
+        }
+        const auto root = brent_root<T>(
+            [&real_part, scale](double omega) noexcept { return real_part(omega) / scale; },
+            bracket.low.raw(),
+            bracket.high.raw(),
+            policy.root_finder);
+        if (!root) {
+            continue;
         }
 
-        half_width *= policy.expansion_factor;
+        // A steep crossing can leave a residual even when Brent has converged in ω.
+        double omega = static_cast<double>(*root);
+        for (int polish = 0; polish < 64 && std::abs(real_part(omega)) > residual_max; ++polish) {
+            const double mid = 0.5 * (low + high);
+            (real_part(mid) < 0.0 ? low : high) = mid;
+            omega = 0.5 * (low + high);
+        }
+        const std::complex<double> at_root = epsilon(omega);
+        // Fails for a sign change through a pole of ε.
+        if (!(std::abs(at_root.real()) <= residual_max) || !std::isfinite(at_root.imag())) {
+            continue;
+        }
+        if (!selected || std::abs(at_root.imag()) <= std::abs(selected->landau_damping)) {
+            selected = PlasmonState<T>{
+                q,
+                Frequency<T>{static_cast<T>(omega)},
+                static_cast<T>(at_root.imag()),
+            };
+        }
     }
-
-    return std::nullopt;
+    return selected;
 }
 
 template<ScalarPhysical T>
@@ -335,41 +386,13 @@ std::optional<PlasmonState<T>> PlasmonPoleExtractor::extract(
     PlasmonPoleInputs<T> inputs,
     PlasmonPolePolicy<T> policy) noexcept
 {
-    const auto epsilon_real = [inputs](double omega_e) noexcept -> double {
-        const auto epsilon =
-            PlasmonPoleExtractor::evaluate_epsilon(inputs, Frequency<T>{static_cast<T>(omega_e)});
-        return epsilon.real();
-    };
-
-    const auto bracket = compute_initial_bracket(
+    return weakly_damped_zero(
         inputs.q,
-        inputs.electron.tau,
-        inputs.wigner_seitz_radius,
-        epsilon_real,
-        policy.bracket);
-
-    if (!bracket) {
-        return std::nullopt;
-    }
-
-    const auto omega_root = brent_root<T>(
-        epsilon_real,
-        bracket->low.raw(),
-        bracket->high.raw(),
-        policy.root_finder);
-
-    if (!omega_root) {
-        return std::nullopt;
-    }
-
-    const std::complex<T> epsilon_at_root =
-        evaluate_epsilon(inputs, Frequency<T>{*omega_root});
-
-    return PlasmonState<T>{
-        inputs.q,
-        Frequency<T>{*omega_root},
-        epsilon_at_root.imag(),
-    };
+        bohm_gross_frequency(inputs.q, inputs.electron.tau, inputs.wigner_seitz_radius),
+        [&inputs](double omega) -> std::complex<double> {
+            return evaluate_epsilon(inputs, Frequency<T>{static_cast<T>(omega)});
+        },
+        policy);
 }
 
 template<ScalarPhysical T>
@@ -377,88 +400,13 @@ std::optional<PlasmonState<T>> PlasmonPoleExtractor::extract(
     PlasmonPoleZetaInputs<T> inputs,
     PlasmonPolePolicy<T> policy) noexcept
 {
-    const auto epsilon_real = [inputs](double omega) noexcept -> double {
-        const auto epsilon = PlasmonPoleExtractor::evaluate_epsilon_scalar(
-            inputs, Frequency<T>{static_cast<T>(omega)});
-        return epsilon.real();
-    };
-
-    const auto bracket = compute_initial_bracket(
+    return weakly_damped_zero(
         inputs.q,
-        inputs.tau,
-        inputs.wigner_seitz_radius,
-        epsilon_real,
-        policy.bracket);
-
-    if (!bracket) {
-        return std::nullopt;
-    }
-
-    // Scale the bracketed objective so Brent's absolute tolerance / IQI path remains
-    // well-conditioned when |Re ε| ≫ 1 (strong-coupling / amplified-v scalar diagnostics).
-    // Two-component StandardRPA extract is intentionally untouched.
-    const T f_low = static_cast<T>(epsilon_real(static_cast<double>(bracket->low.raw())));
-    const T f_high = static_cast<T>(epsilon_real(static_cast<double>(bracket->high.raw())));
-    const T scale = std::max(std::abs(f_low), std::abs(f_high));
-    if (!(scale > T{0}) || !std::isfinite(scale)) {
-        return std::nullopt;
-    }
-
-    const auto epsilon_scaled = [epsilon_real, scale](double omega) noexcept -> double {
-        return epsilon_real(omega) / static_cast<double>(scale);
-    };
-
-    const auto omega_root = brent_root<T>(
-        epsilon_scaled,
-        bracket->low.raw(),
-        bracket->high.raw(),
-        policy.root_finder);
-
-    if (!omega_root) {
-        return std::nullopt;
-    }
-
-    // Unscaled bisection polish: steep strong-coupling crossings can leave
-    // |Re ε| ≳ 10^{-8} even when the scaled Brent abscissa has converged.
-    T lo = bracket->low.raw();
-    T hi = bracket->high.raw();
-    T f_lo = f_low;
-    T f_hi = f_high;
-    T omega = *omega_root;
-    for (std::size_t polish = 0; polish < 64; ++polish) {
-        const T re = static_cast<T>(epsilon_real(static_cast<double>(omega)));
-        if (std::abs(re) <= T{1.0e-8}) {
-            break;
-        }
-        const T mid = (lo + hi) / T{2};
-        const T f_mid = static_cast<T>(epsilon_real(static_cast<double>(mid)));
-        if (f_lo * f_mid <= T{0}) {
-            hi = mid;
-            f_hi = f_mid;
-        } else {
-            lo = mid;
-            f_lo = f_mid;
-        }
-        omega = (lo + hi) / T{2};
-        if (!(std::abs(hi - lo) > T{0})) {
-            break;
-        }
-    }
-
-    const std::complex<T> epsilon_at_root =
-        evaluate_epsilon_scalar(inputs, Frequency<T>{omega});
-    if (!std::isfinite(epsilon_at_root.real()) || !std::isfinite(epsilon_at_root.imag())) {
-        return std::nullopt;
-    }
-    if (std::abs(epsilon_at_root.real()) > T{1.0e-8}) {
-        return std::nullopt;
-    }
-
-    return PlasmonState<T>{
-        inputs.q,
-        Frequency<T>{omega},
-        epsilon_at_root.imag(),
-    };
+        bohm_gross_frequency(inputs.q, inputs.tau, inputs.wigner_seitz_radius),
+        [&inputs](double omega) -> std::complex<double> {
+            return evaluate_epsilon_scalar(inputs, Frequency<T>{static_cast<T>(omega)});
+        },
+        policy);
 }
 
 }  // namespace mosaiq

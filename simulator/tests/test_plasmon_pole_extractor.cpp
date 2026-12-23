@@ -16,6 +16,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <complex>
 #include <iostream>
 
 namespace {
@@ -147,6 +148,103 @@ void test_plasmon_extraction()
               << "  Re(eps)=" << re_at_pole << '\n';
 }
 
+/// The branch at three densities, against a downward scan that shares no code with the extractor.
+void test_weakly_damped_branch()
+{
+    // Set before the first run.
+    constexpr double tolerance_root = 1.0e-9;
+    constexpr double scan_top = 6.0;
+    constexpr double scan_step = 0.005;
+
+    for (const double rs : {1.0, 2.0, 5.0}) {
+        double previous = 0.0;
+        double q_last = 0.0;
+        for (int i = 1; i <= 40; ++i) {
+            const double q = 0.05 * i;
+            PlasmonPoleInputs<> inputs{};
+            assert(build_inputs(rs, 10000.0, q, inputs));
+            const auto real_part = [&](double omega) {
+                return PlasmonPoleExtractor::evaluate_epsilon(inputs, Frequency<>{omega}).real();
+            };
+
+            double highest = 0.0;
+            for (double high = scan_top; high > 0.5; high -= scan_step) {
+                double low = high - scan_step;
+                if (real_part(low) < 0.0) {
+                    double top = high;
+                    for (int k = 0; k < 60; ++k) {
+                        const double mid = 0.5 * (low + top);
+                        (real_part(mid) < 0.0 ? low : top) = mid;
+                    }
+                    highest = 0.5 * (low + top);
+                    break;
+                }
+            }
+
+            const auto state = PlasmonPoleExtractor::extract(inputs);
+            assert(highest == 0.0 || state.has_value());
+            if (!state) {
+                continue;
+            }
+            const double omega = state->omega_raw();
+            assert(highest == 0.0 || std::abs(omega - highest) < tolerance_root);
+            assert(std::abs(real_part(omega)) < 1.0e-8);
+            // One branch: it rises with q and does not come back once it has ended.
+            assert(omega > previous);
+            assert(i == 1 || q - q_last < 0.051);
+            previous = omega;
+            q_last = q;
+        }
+        assert(q_last > 0.0 && q_last < 2.0);
+        std::cout << "Plasmon branch at r_s=" << rs << ": last q=" << q_last
+                  << "  omega_p=" << previous << '\n';
+    }
+}
+
+/// Selection rule alone, on ε with known zeros. RPA has one upward zero in the electron range, so
+/// no plasma state above can test the ranking.
+void test_selection_rule()
+{
+    constexpr double tolerance_root = 1.0e-9;  // Set before the first run
+    // Upward zeros at 1 and 2, a downward one at 1.5.
+    const auto select = [](double im_at_1, double im_at_2) {
+        const auto epsilon = [=](double omega) {
+            return std::complex<double>{(omega - 1.0) * (omega - 1.5) * (omega - 2.0),
+                                        im_at_1 + (im_at_2 - im_at_1) * (omega - 1.0)};
+        };
+        const auto state = PlasmonPoleExtractor::weakly_damped_zero(WaveVector<>{0.5}, 1.3, epsilon);
+        assert(state.has_value());
+        return state->omega_raw();
+    };
+    assert(std::abs(select(0.01, 0.1) - 1.0) < tolerance_root);
+    assert(std::abs(select(0.1, 0.01) - 2.0) < tolerance_root);
+    assert(std::abs(select(0.0, 0.0) - 2.0) < tolerance_root);
+
+    // A pair of zeros much closer together than the scan nodes, as where the plasmon ends.
+    const auto narrow = [](double omega) {
+        const double x = (omega - 1.0) / 1.0e-3;
+        return std::complex<double>{1.0 - 1.1 / (1.0 + x * x), 0.0};
+    };
+    const auto state = PlasmonPoleExtractor::weakly_damped_zero(WaveVector<>{0.5}, 1.3, narrow);
+    assert(state.has_value());
+    assert(std::abs(state->omega_raw() - (1.0 + 1.0e-3 * std::sqrt(0.1))) < tolerance_root);
+    std::cout << "Selection rule verified on known zeros.\n";
+}
+
+/// An ion mode survives after the plasmon has ended. It has the smaller |Im ε|, but it is not
+/// the plasmon, so nothing is returned.
+void test_ion_mode_is_not_returned()
+{
+    PlasmonPoleInputs<> inputs{};
+    assert(build_inputs(1.0, 10000.0, 1.0, inputs));
+    const auto real_part = [&](double omega) {
+        return PlasmonPoleExtractor::evaluate_epsilon(inputs, Frequency<>{omega}).real();
+    };
+    assert(real_part(0.015) < 0.0 && real_part(0.025) > 0.0);
+    assert(!PlasmonPoleExtractor::extract(inputs).has_value());
+    std::cout << "Ion mode at r_s=1, q=1 is not returned as a plasmon.\n";
+}
+
 }  // namespace
 
 int main()
@@ -154,6 +252,9 @@ int main()
     test_bohm_gross_positive();
     test_brent_on_known_root();
     test_plasmon_extraction();
+    test_weakly_damped_branch();
+    test_ion_mode_is_not_returned();
+    test_selection_rule();
     std::cout << "PlasmonPoleExtractor tests passed.\n";
     return 0;
 }
