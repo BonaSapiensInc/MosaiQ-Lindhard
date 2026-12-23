@@ -13,7 +13,7 @@
 | Step `h` | `√(7π/128) ≈ 0.4145` | `h/f` at fixed extent |
 | Extent `L = N·h` | `≈ 53.06` | `L/2`, `L`, `2L` at fixed step |
 | Residual cut | `40τ` | `20τ`, `40τ`, `80τ`, none. Excised path only for `Re` |
-| Grid shift | `0` | `0`, `1/8`, `1/4`, `3/8`, `1/2` of a step |
+| Grid shift | `0` | `0`, `1/8`, `1/4`, `3/8`, `1/2` of a step, plus the two edge-aligned shifts in §4.4. `audit_only` |
 | Formula switch | `τ=0.02` | Unchanged. Both formulas evaluated on each side |
 | Rung | Fp64 | Fp64, Fp128, Fp256 by explicit request |
 | Sample | `q̄=0.50`, `ω̄=0.30`, `γ=1`, `ζ=0.05` | Same, plus fixed-density `γ(τ)` in Stage 3 |
@@ -30,12 +30,15 @@ The current code cannot run the whole plan. Each item needs a later directive th
 | Need | Current state | Used by |
 |------|---------------|---------|
 | Diagnostics for `γ ≤ 0` | **Available**, audit only. See [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Stage 3 |
-| Fixed-density `γ(τ)` solver | Absent from the ladder and sensitivity diagnostics | Stage 3 |
-| Grid shift | **Available**, audit only, Fp64 | Stage 1 |
-| Variable grid on Fp128 / Fp256 | The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
+| Fixed-density `γ(T)` solver, residual within `tol_n` | **Missing. Blocks every `T_min` sweep** | Stage 3 |
+| Grid shift | **Available**, audit only, Fp64. Edge-aligned values fit the existing `±0.5` range | Stage 1 |
+| `residual_nodes_near_edge` and `shift_status` fields | Not logged. The code counts only nodes inside the cut, both edges together | Stage 1 |
+| Variable grid on Fp128 / Fp256 | **Missing. Blocks every `T_min` sweep.** The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
 | Temperatures outside the ladder on all rungs | The ladder runner uses its seven fixed temperatures | Stages 2, 4 |
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
 | Run HEAD in the log | `git_lindhard` is a fixed default SHA | All |
+
+No `T_min` sweep starts, including Stage 1, until the fixed-density solver and the variable Fp128 / Fp256 grids both exist. The other missing items still block the stages that use them.
 
 A stage whose prerequisite is missing is recorded as `not_run`. It is not approximated with a different sample.
 
@@ -77,9 +80,65 @@ Run `L/2`, `L`, `2L` at every temperature, not only at 1 K. The neglected tail i
 
 Vary the cut on the excised `Re` path at fixed grid. The `fd_only` `Re` path has no cut, so its rows record the cut sweep as `"n/a"`.
 
-### 4.4 Grid shift
+### 4.4 Grid shift and near-edge node count
 
-Run every shift at the coarsest and finest steps. If the spread in `ΔRe χ` across shifts exceeds `tol_th` relative to the reference shift, the grid does not resolve the thermal layer, even if one shift happens to agree.
+Every shifted row is `audit_only` with `allow_promote=0`. No shifted value feeds production, `G`, or a `T_min` entry directly.
+
+#### 4.4.1 Shifts
+
+Run all seven shifts at the coarsest and finest steps. `Δ` is the step of the grid under test.
+
+| Shift | Value, as a fraction of `Δ` | Purpose |
+|-------|------------------------------|---------|
+| Fixed | `0`, `1/8`, `1/4`, `3/8`, `1/2` | Sensitivity to node position |
+| Edge-aligned, `+√γ` | `a₊ = √γ/Δ − round(√γ/Δ)` | Puts a node on the upper edge |
+| Edge-aligned, `−√γ` | `a₋ = −a₊` | Puts a node on the lower edge |
+
+- `a₊` depends on both `Δ` and `γ`. Recompute it for each grid and each `γ`, and log the value used.
+- One shift generally aligns one edge only, so both probes are needed.
+- For `γ ≤ 0` there is no edge. The aligned probes are recorded as `"n/a"` and do not count as missing in §4.4.3.
+- An aligned probe is a stress test, not a better grid. At 80 K and `γ=1` the aligned majority-electron shift at the production step was about 1,570 times too large ([`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) §3.2).
+
+#### 4.4.2 Node counts
+
+`s` is the position of a shifted node, `(k+a)Δ`.
+
+| Field | Definition |
+|-------|------------|
+| `surviving_nodes` | Existing field. Nodes with `\|γ−s²\|` inside the cut, both edges added together |
+| `residual_nodes_near_edge` | Kept nodes with `\|γ−s²\| ≤ 4τ`, counted separately at `−√γ` and `+√γ`. The smaller count is used for decisions |
+
+The narrower window is needed because a node near `40τ` survives the cut but has a weight of about `e⁻⁴⁰`. At `4τ` the residual is about 2.6% of its edge value. The factor 4 is chosen here, before any sweep. It is a plan criterion, not a v3 tolerance.
+
+Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows they are `"n/a"`, and the deviation test in §4.4.3 applies alone.
+
+Smallest counts per edge over all seven shifts, at 80 K and `γ=1` (majority / minority). These are arithmetic on node positions, not sweep output:
+
+| Step | Aligned shifts | Inside `40τ` | `residual_nodes_near_edge` |
+|------|----------------|--------------|----------------------------|
+| `h` | `±0.412576` | 0 / 0 | 0 / 0 |
+| `h/16` | `±0.398782` | 0 / 1 | 0 / 0 |
+| `h/256` | `±0.380508` | 14 / 15 | 1 / 1 |
+| `h/1024` | `±0.477968` | 59 / 63 | 5 / 6 |
+| `h/4096` | `±0.088129` | 235 / 252 | 23 / 25 |
+
+#### 4.4.3 Joint decision
+
+For each shift `a`, compute the deviation `δ(a) = |ΔRe χ(a) − ΔRe χ_ref|`. Across shifts, compute the spread, the largest `ΔRe χ(a)` minus the smallest. Apply the first matching row:
+
+| Order | Condition | `shift_status` |
+|-------|-----------|----------------|
+| 1 | Any shift is missing, held, or a fallback, or the reference cannot decide `tol_th` | `unresolved` |
+| 2 | `residual_nodes_near_edge = 0` at either edge for any shift | `layer_missed` |
+| 3 | Spread above `0.1·\|ΔRe χ_ref\|` or above `1e-5` | `alignment_sensitive` |
+| 4 | Any `δ(a)` fails either part of `tol_th` | `stable_but_wrong` |
+| 5 | None of the above | `shift_stable` |
+
+- Only `shift_stable` supports a convergence reading. Under `layer_missed`, a small or zero spread is **not** evidence of convergence.
+- A nonzero count is necessary, not sufficient. No count replaces the deviation test.
+- The status applies only to the step tested. `shift_stable` at the finest step does not carry over to the production step.
+- `shift_stable` does not replace the v3 trend gate, which is judged along step refinement at one fixed shift, never across shifts. `trend_floor_reached=1` alone is still not a pass.
+- `E_abs` and every other v3 limit still apply. `shift_stable` alone never sets `T_min`.
 
 ### 4.5 FP rungs
 
@@ -101,6 +160,7 @@ Run Fp64, Fp128, and Fp256 at identical grids. Report rung differences and grid 
 | Residuals merged, or `"n/a"` / `"not_established"` turned into `0` | Abort the run |
 | Reference not converged to `tol_ref` | Stop the stage. Mark `unresolved` |
 | `fallback_flag=1` or `PRECISION_HOLD=1` | Keep the row, exclude it, and fail that temperature |
+| `shift_status` is anything other than `shift_stable` at the finest step | No convergence reading. That temperature cannot support `T_min` |
 | Density residual above `tol_n` | Exclude the row. Stage 3 cannot conclude from it |
 | Sample blocked by the `ω≈μ` window | Keep the row with `"n/a"`. Do not move the sample to avoid the block |
 | Unexpected `mono_hold=0` | Record as `mono_exception_open`. Do not mask |
@@ -117,7 +177,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 | Execution | `executed`, `not_run`, `unresolved`, or `aborted` for each stage, with the reason |
 | Tolerances | Every value in §3 and the commit that fixed it |
 | Sample | `species`, `T_kelvin`, `tau`, `q_bar`, `omega_bar`, `gamma`, `gamma_rule` (`fixed_unity` or `fixed_density`), density residual |
-| Grid | Step, half-nodes, extent, cut, shift, kept and cut residual nodes |
+| Grid | Step, half-nodes, extent, cut, shift and its kind (`fixed`, `edge_plus`, `edge_minus`), kept and cut residual nodes, `residual_nodes_near_edge` at each edge, shift spread, `shift_status` |
 | Precision | `rung_request`, `rung`, `path_tag`, `fallback_flag`, `PRECISION_HOLD`, `precision_hold_reason`, `ulp_downcast` |
 | Result | Production, reference, reference error, `E_abs`, `E_th`, rung differences, grid differences |
 | Floors | `T_min` for each species, or `"not_established"` |
@@ -130,17 +190,20 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The tail factors in §4.2 are arithmetic. All five tolerances are set by v3.
+**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The aligned-probe result in §4.4 is from the [controls note](grid_shift_gamma_audit_note.md). The tail factors in §4.2 and the node counts in §4.4 are arithmetic. The `4τ` window and the `shift_status` names are choices made in this plan. All five tolerances are set by v3.
 
-**Inference.** Stage 3 and most of Stages 4 and 5 cannot run until the §2 prerequisites exist.
+**Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Add an edge-aligned shift to §4.4 and the fixed-density solver as audit-only work. Run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Add the fixed-density solver first, then the variable Fp128 / Fp256 grids and the near-edge fields, each as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
 
 ---
 
 ## 8. Non-claims
 
 - This plan is not a run and contains no audit result.
+- No `T_min` is established. All three species stay `"not_established"`.
+- Does not change any `tolerance_draft_v3.md` value or status rule.
+- `shift_stable` is not a physics result and does not promote a row.
 - Does not change production quadrature or select a replacement for it.
 - Does not promote binary128 / binary256.
 - Does not lift Q-μ HOLD, close neighboring gates, or raise `physics_sc_claimed`.

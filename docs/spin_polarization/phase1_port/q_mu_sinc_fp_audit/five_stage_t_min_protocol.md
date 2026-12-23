@@ -33,10 +33,10 @@ Tolerances must be fixed before a run, not chosen from its output. [`tolerance_d
 Recorded starting point: the step is `h = √(7π/128) ≈ 0.4145`. At `γ=1` the nearest node is `0.313` from the edge in `|γ−(kh)²|`, while the largest electron `40τ` on the ladder is `0.0255`.
 
 1. Vary one control at a time: cut, step at fixed extent, extent at fixed step. The rule `h = √(7π/N)` changes step and extent together, so an `N` sweep alone does not decouple them.
-2. Keep `γ=1` and shift the whole grid by a fraction of a step. This tests Fermi-edge alignment without changing the electron state, unlike the earlier `γ=(2h)²` samples.
-3. Record kept nodes and `E_th` together at every point.
+2. Keep `γ=1` and shift the whole grid by a fraction of a step. This tests Fermi-edge alignment without changing the electron state, unlike the earlier `γ=(2h)²` samples. Include the two edge-aligned shifts in plan §4.4. All shifted rows are `audit_only` and non-promoting.
+3. Record kept nodes, `residual_nodes_near_edge`, and `E_th` together at every point. Judge the spread across shifts jointly with the near-edge count (plan §4.4.3).
 
-**Exit condition.** Each control has a measured effect on `E_th`, and the result is stable under grid shift at the finest step. Node survival alone is not an exit condition.
+**Exit condition.** Each control has a measured effect on `E_th`, and `shift_status` is `shift_stable` at the finest step. Neither node survival nor agreement across shifts is an exit condition by itself.
 
 ---
 
@@ -136,7 +136,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** Start with Stage 1, whose grid-shift test decides whether later electron results can be trusted.
+**Proposal.** Once the prerequisites in plan §2 exist, start with Stage 1, whose grid-shift test decides whether later electron results can be trusted.
 
 ---
 

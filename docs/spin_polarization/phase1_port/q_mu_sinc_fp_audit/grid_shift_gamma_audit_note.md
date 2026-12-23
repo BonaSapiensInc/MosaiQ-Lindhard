@@ -106,7 +106,7 @@ For the ion at 1 K, steps `h` to `h/16` give `pending`, `decreasing`, `decreasin
 
 **Inference.** The unshifted production error at one temperature is not a safe estimate of grid error. The spread over shifts is a better one. For electrons, a small spread at the coarse step can mean that every grid missed the layer.
 
-**Proposal.** Before Stage 1, add an edge-aligned shift to the plan and judge shift spread together with kept nodes. Next, add the fixed-density solver for Stage 3.
+**Proposal.** Before Stage 1, add an edge-aligned shift to the plan and judge shift spread together with kept nodes. Next, add the fixed-density solver for Stage 3. The shift and node-count criteria are now in [plan §4.4](sinc_quadrature_fp_plan.md).
 
 ---
 
