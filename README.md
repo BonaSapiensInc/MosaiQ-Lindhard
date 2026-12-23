@@ -5,7 +5,7 @@
 [![CMake](https://img.shields.io/badge/Build-CMake-064F8C.svg)](simulator/CMakeLists.txt)
 [![Python 3](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](scripts/)
 
-**MosaiQ-Lindhard** is a C++20 engine and companion visualization toolchain for finite-temperature linear response in homogeneous two-component (electron–ion) plasmas. The engine evaluates Lindhard susceptibilities and two-component RPA dielectric functions **exactly on the real frequency axis** via Kramers–Kronig (Hilbert) relations and sinc-quadrature, bypassing divergent Matsubara pole summations entirely.
+**MosaiQ-Lindhard** is a C++20 engine and companion visualization toolchain for finite-temperature linear response in homogeneous two-component (electron–ion) plasmas. The engine evaluates Lindhard susceptibilities and two-component RPA dielectric functions **exactly on the real frequency axis** via Kramers–Kronig (Hilbert) relations, bypassing divergent Matsubara pole summations entirely.
 
 Companion manuscript: *Linear response representation of two-fermion plasmas* ([`manuscript/two-fermi.tex`](manuscript/two-fermi.tex)).
 
@@ -13,7 +13,7 @@ Companion manuscript: *Linear response representation of two-fermion plasmas* ([
 
 ## Overview
 
-Standard contour-integration and Matsubara formulations of finite-temperature Lindhard response accumulate systematic errors on the real axis—most visibly as spurious $\mathcal{O}(1)$ offsets in the real part of $\chi^0(q,\omega)$ at low temperature. MosaiQ-Lindhard instead constructs the causal response from its imaginary part through a deterministic Hilbert transform, with quadrature weights derived from sinc interpolation on a uniform grid. The result is a numerically stable, audit-ready linear-response engine suitable for structure-factor construction, sum-rule verification, and macroscopic ($q \lesssim 50$) plasmon spectroscopy.
+Standard contour-integration and Matsubara formulations of finite-temperature Lindhard response accumulate systematic errors on the real axis—most visibly as spurious $\mathcal{O}(1)$ offsets in the real part of $\chi^0(q,\omega)$ at low temperature. MosaiQ-Lindhard instead constructs the causal response from its imaginary part through a deterministic Hilbert transform. At finite temperature, the Fermi step is integrated in closed form and the thermal remainder with Gauss–Legendre panels that follow the Fermi edges. The earlier uniform-grid sinc sum is kept only as a frozen audit reference (see [architecture §4.4](docs/simulator_architecture.md#44-production-re-χ-pathway)). The result is a numerically stable, audit-ready linear-response engine suitable for structure-factor construction, sum-rule verification, and macroscopic ($q \lesssim 50$) plasmon spectroscopy.
 
 ---
 

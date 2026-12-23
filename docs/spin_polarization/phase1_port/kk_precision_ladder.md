@@ -5,6 +5,8 @@
 **Authored:** 2026-12-21  
 **Convention priority:** This file owns binary64/128/256 and `uint64_t limbs[4]`. The draft `double limb[4]` in the original [`grok_port_report.md`](grok_port_report.md) is superseded by this convention.
 
+> **Note, 2026-12-23. Not retroactive.** The `N=128` nodes, the `τ=0.02` split, and the path tags below describe the **frozen legacy audit grid**, which the ladder still uses. Since commit `8c8cf8a`, production `Re χ` at `τ>0` uses F-full instead ([transition note](q_mu_sinc_fp_audit/f_full_production_transition_note.md)). Where this file says "production" for those settings, read it as of 2026-12-21. The constant `default_kk_sinc_nodes = 128` keeps its value. No earlier run is re-scored.
+
 ---
 
 ## 1. Defaults
