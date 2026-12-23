@@ -1,6 +1,6 @@
 # Sinc-quadrature and FP-rung verification plan
 
-**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **other stages unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
+**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stage 2 executed** ([run note](stage2_run_note.md)); **other stages unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
 **Parents:** [`README.md`](README.md) · [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md)
 
 ---

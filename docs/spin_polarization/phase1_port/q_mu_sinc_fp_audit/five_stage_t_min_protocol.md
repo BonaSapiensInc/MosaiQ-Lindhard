@@ -1,6 +1,6 @@
 # Five-stage `T_min` audit protocol
 
-**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stages 2–5 unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
+**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stage 2 executed** ([run note](stage2_run_note.md)); **Stages 3–5 unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
 **Parents:** [`README.md`](README.md) · [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md)
 
 ---
@@ -136,7 +136,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** The v5 trend fields needed before Stage 2 are now coded ([`trend_gate_fields_note.md`](trend_gate_fields_note.md)). Stage 2 still needs its own directive.
+**Proposal.** The v5 trend fields needed before Stage 2 are now coded ([`trend_gate_fields_note.md`](trend_gate_fields_note.md)). Stage 2 has since been run ([`stage2_run_note.md`](stage2_run_note.md)). That note also holds a fixed-density comparison. Whether it closes Stage 3 needs its own directive.
 
 ---
 
