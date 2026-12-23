@@ -1,6 +1,6 @@
 # Five-stage `T_min` audit protocol
 
-**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stage 2 executed** ([run note](stage2_run_note.md)); **Stage 3 closed as an audit deliverable from existing logs** ([closure note](stage3_closure_note.md)); **Stage 4 executed twice, first `unresolved`** ([run note](stage4_run_note.md)), **then `discretization`** ([re-check](stage4_recheck_note.md)); **Stage 5 unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
+**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stage 2 executed** ([run note](stage2_run_note.md)); **Stage 3 closed as an audit deliverable from existing logs** ([closure note](stage3_closure_note.md)); **Stage 4 executed twice, first `unresolved`** ([run note](stage4_run_note.md)), **then `discretization`** ([re-check](stage4_recheck_note.md)); **Stage 5 executed, rungs `consistent`, no floor** ([run note](stage5_run_note.md)). `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
 **Parents:** [`README.md`](README.md) · [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md)
 
 ---
@@ -132,7 +132,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** Stage 1 was run with electrons limited to 80 K ([`stage1_run_note.md`](stage1_run_note.md)), and Stage 2 with electrons up to 2450 K ([`stage2_run_note.md`](stage2_run_note.md)). Stage 3 was closed from the logs of Stage 2 and the v6 ion run, without a new run ([`stage3_closure_note.md`](stage3_closure_note.md)). Stage 4 was first run with result `unresolved` ([`stage4_run_note.md`](stage4_run_note.md)). A re-check at finer steps, with unchanged limits, gave `discretization` ([`stage4_recheck_note.md`](stage4_recheck_note.md)). Stage 5 is `not_run`. Recorded values quoted here come from the follow-up note. The temperatures in §2 are arithmetic on recorded `τ`, `h`, the `40τ` cut, and the `0.02` threshold.
+**Fact.** Stage 1 was run with electrons limited to 80 K ([`stage1_run_note.md`](stage1_run_note.md)), and Stage 2 with electrons up to 2450 K ([`stage2_run_note.md`](stage2_run_note.md)). Stage 3 was closed from the logs of Stage 2 and the v6 ion run, without a new run ([`stage3_closure_note.md`](stage3_closure_note.md)). Stage 4 was first run with result `unresolved` ([`stage4_run_note.md`](stage4_run_note.md)). A re-check at finer steps, with unchanged limits, gave `discretization` ([`stage4_recheck_note.md`](stage4_recheck_note.md)). Stage 5 was run once on a new sample ([`stage5_run_note.md`](stage5_run_note.md)). Its rungs agree within `tol_rung`, and no temperature passes the other gates. Recorded values quoted here come from the follow-up note. The temperatures in §2 are arithmetic on recorded `τ`, `h`, the `40τ` cut, and the `0.02` threshold.
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
