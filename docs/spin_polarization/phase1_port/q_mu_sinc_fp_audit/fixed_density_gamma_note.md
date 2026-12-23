@@ -92,7 +92,7 @@ All residuals are below `1e-14`. At `q̄=0.50`, `ω̄=0.30`, none of these `γ` 
 
 **Inference.** For ions, holding `γ=1` is far from holding density, so Stage 3 can change the reading of the 1 K → 0 K reversal. Whether it does is not known, because `Re χ` was not compared.
 
-**Proposal.** Add the variable Fp128 / Fp256 grids next. In a later tolerance version, also require the residual to be small against the residual at `γ=1`, so that electron rows are tested.
+**Proposal.** Add the variable Fp128 / Fp256 grids next. In a later tolerance version, also require the residual to be small against the residual at `γ=1`, so that electron rows are tested. That rule is now in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3. It is not coded yet.
 
 ---
 

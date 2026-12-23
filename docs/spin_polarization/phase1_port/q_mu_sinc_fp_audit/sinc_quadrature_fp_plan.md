@@ -31,6 +31,7 @@ The current code cannot run the whole plan. Each item needs a later directive th
 |------|---------------|---------|
 | Diagnostics for `γ ≤ 0` | **Available**, audit only. See [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Stage 3 |
 | Fixed-density `γ(T)` solver, residual within `tol_n` | **Available**, audit only. See [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Stage 3 |
+| `species`, `density_residual_unity`, and `gamma_unity_status` fields | Not logged. No electron `fixed_density` row passes v4 without them | Stage 3 |
 | Grid shift | **Available**, audit only, Fp64. Edge-aligned values fit the existing `±0.5` range | Stage 1 |
 | `residual_nodes_near_edge` and `shift_status` fields | Not logged. The code counts only nodes inside the cut, both edges together | Stage 1 |
 | Variable grid on Fp128 / Fp256 | **Missing. Blocks every `T_min` sweep.** The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
@@ -46,7 +47,7 @@ A stage whose prerequisite is missing is recorded as `not_run`. It is not approx
 
 ## 3. Tolerances
 
-[`tolerance_draft_v3.md`](tolerance_draft_v3.md) (`Q_MU_SINC_FP_TOLERANCE_DRAFT_V3`) is the source for these values and for the gates on truncation, thermal survival, monotonicity, and fallback. It supersedes [`tolerance_draft_v2.md`](tolerance_draft_v2.md) and [`tolerance_draft_v1.md`](tolerance_draft_v1.md).
+[`tolerance_draft_v4.md`](tolerance_draft_v4.md) (`Q_MU_SINC_FP_TOLERANCE_DRAFT_V4`) is the source for these values and for the gates on truncation, thermal survival, monotonicity, and fallback. It supersedes [`tolerance_draft_v3.md`](tolerance_draft_v3.md), [`tolerance_draft_v2.md`](tolerance_draft_v2.md), and [`tolerance_draft_v1.md`](tolerance_draft_v1.md).
 
 | Tolerance | Applies to | Value |
 |-----------|------------|-------|
@@ -54,7 +55,7 @@ A stage whose prerequisite is missing is recorded as `not_run`. It is not approx
 | `tol_th` | Thermal-shift error | `<= 0.1` relative (`E_th`) and `<= 1e-5` absolute |
 | `tol_rung` | Rung-to-rung difference on one grid | Fp128 against Fp64 `<= 1e-12`, Fp256 against Fp128 `<= 1e-30`. Changes between successive grids must also decrease on each rung, subject to the v3 §3 rounding-floor rule |
 | `tol_ref` | Reference self-convergence | `<= 1e-6`. For thermal shifts, the measured error must also be small enough to decide `tol_th` |
-| `tol_n` | Density residual of `γ(τ)` | `<= 1e-6` |
+| `tol_n` | Density residual of `γ(τ)` | `<= 1e-6`. Electron rows must also be `distinct` from the `γ=1` baseline (v4 §3) |
 
 A run cannot start while any tolerance it needs is unset. Tolerances are fixed per species before the run and are not widened afterward. Electron values are not copied to ions.
 
@@ -108,7 +109,7 @@ Run all seven shifts at the coarsest and finest steps. `Δ` is the step of the g
 | `surviving_nodes` | Existing field. Nodes with `\|γ−s²\|` inside the cut, both edges added together |
 | `residual_nodes_near_edge` | Kept nodes with `\|γ−s²\| ≤ 4τ`, counted separately at `−√γ` and `+√γ`. The smaller count is used for decisions |
 
-The narrower window is needed because a node near `40τ` survives the cut but has a weight of about `e⁻⁴⁰`. At `4τ` the residual is about 2.6% of its edge value. The factor 4 is chosen here, before any sweep. It is a plan criterion, not a v3 tolerance.
+The narrower window is needed because a node near `40τ` survives the cut but has a weight of about `e⁻⁴⁰`. At `4τ` the residual is about 2.6% of its edge value. The factor 4 is chosen here, before any sweep. It is a plan criterion, not a v4 tolerance.
 
 Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows they are `"n/a"`, and the deviation test in §4.4.3 applies alone.
 
@@ -137,8 +138,8 @@ For each shift `a`, compute the deviation `δ(a) = |ΔRe χ(a) − ΔRe χ_ref|`
 - Only `shift_stable` supports a convergence reading. Under `layer_missed`, a small or zero spread is **not** evidence of convergence.
 - A nonzero count is necessary, not sufficient. No count replaces the deviation test.
 - The status applies only to the step tested. `shift_stable` at the finest step does not carry over to the production step.
-- `shift_stable` does not replace the v3 trend gate, which is judged along step refinement at one fixed shift, never across shifts. `trend_floor_reached=1` alone is still not a pass.
-- `E_abs` and every other v3 limit still apply. `shift_stable` alone never sets `T_min`.
+- `shift_stable` does not replace the trend gate in v3 §3, which is judged along step refinement at one fixed shift, never across shifts. `trend_floor_reached=1` alone is still not a pass.
+- `E_abs` and every other v4 limit still apply. `shift_stable` alone never sets `T_min`.
 
 ### 4.5 FP rungs
 
@@ -161,7 +162,7 @@ Run Fp64, Fp128, and Fp256 at identical grids. Report rung differences and grid 
 | Reference not converged to `tol_ref` | Stop the stage. Mark `unresolved` |
 | `fallback_flag=1` or `PRECISION_HOLD=1` | Keep the row, exclude it, and fail that temperature |
 | `shift_status` is anything other than `shift_stable` at the finest step | No convergence reading. That temperature cannot support `T_min` |
-| Density residual above `tol_n` | Exclude the row. Stage 3 cannot conclude from it |
+| Density residual above `tol_n`, or an electron `gamma_unity_status` that does not pass v4 §3 | Exclude the row. Stage 3 cannot conclude from it |
 | Sample blocked by the `ω≈μ` window | Keep the row with `"n/a"`. Do not move the sample to avoid the block |
 | Unexpected `mono_hold=0` | Record as `mono_exception_open`. Do not mask |
 
@@ -176,7 +177,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 | Provenance | Branch, run HEAD, parent, base anchor, commands, exit codes, toolchain, log sha256 |
 | Execution | `executed`, `not_run`, `unresolved`, or `aborted` for each stage, with the reason |
 | Tolerances | Every value in §3 and the commit that fixed it |
-| Sample | `species`, `T_kelvin`, `tau`, `q_bar`, `omega_bar`, `gamma`, `gamma_rule` (`fixed_unity`, `fixed_probe`, or `fixed_density`), density residual |
+| Sample | `species`, `T_kelvin`, `tau`, `q_bar`, `omega_bar`, `gamma`, `gamma_rule` (`fixed_unity`, `fixed_probe`, or `fixed_density`), density residual, `density_residual_unity`, `gamma_unity_status` |
 | Grid | Step, half-nodes, extent, cut, shift and its kind (`fixed`, `edge_plus`, `edge_minus`), kept and cut residual nodes, `residual_nodes_near_edge` at each edge, shift spread, `shift_status` |
 | Precision | `rung_request`, `rung`, `path_tag`, `fallback_flag`, `PRECISION_HOLD`, `precision_hold_reason`, `ulp_downcast` |
 | Result | Production, reference, reference error, `E_abs`, `E_th`, rung differences, grid differences |
@@ -190,7 +191,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The aligned-probe result in §4.4 is from the [controls note](grid_shift_gamma_audit_note.md). The tail factors in §4.2 and the node counts in §4.4 are arithmetic. The `4τ` window and the `shift_status` names are choices made in this plan. All five tolerances are set by v3.
+**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The aligned-probe result in §4.4 is from the [controls note](grid_shift_gamma_audit_note.md). The tail factors in §4.2 and the node counts in §4.4 are arithmetic. The `4τ` window and the `shift_status` names are choices made in this plan. All five tolerances are set by v4.
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
@@ -202,7 +203,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 - This plan is not a run and contains no audit result.
 - No `T_min` is established. All three species stay `"not_established"`.
-- Does not change any `tolerance_draft_v3.md` value or status rule.
+- Does not change any `tolerance_draft_v4.md` value or status rule.
 - `shift_stable` is not a physics result and does not promote a row.
 - Does not change production quadrature or select a replacement for it.
 - Does not promote binary128 / binary256.

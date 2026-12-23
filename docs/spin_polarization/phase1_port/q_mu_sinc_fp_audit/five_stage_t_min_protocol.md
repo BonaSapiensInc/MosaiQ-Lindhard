@@ -22,7 +22,7 @@ For one species and one sample `(q̄, ω̄, γ rule)`, compare production with t
 - `T_min` may be bounded only by the tested grid of temperatures. Report it as "at or below" the lowest passing temperature if nothing below it was tested.
 - If no temperature passes, record `T_min="not_established"`. Never record `0`.
 
-Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v3.md`](tolerance_draft_v3.md) locks all of them and adds gates that also apply to `T_min`. For the thermal shift it limits both the relative error `E_th` and the absolute error.
+Tolerances must be fixed before a run, not chosen from its output. [`tolerance_draft_v4.md`](tolerance_draft_v4.md) locks all of them and adds gates that also apply to `T_min`. For the thermal shift it limits both the relative error `E_th` and the absolute error.
 
 ---
 
@@ -74,7 +74,7 @@ At fixed density, in units of the species' own `E_F`, `γ(τ)` solves
 \qquad \gamma(0)=1 .
 \]
 
-1. Solve `γ(τ)` for every ladder temperature and record the density residual of each solution.
+1. Solve `γ(τ)` for every ladder temperature and record the density residual of each solution. Electron rows must also pass the `γ=1` baseline comparison in [`tolerance_draft_v4.md`](tolerance_draft_v4.md) §3.
 2. Expect negative `γ` on the warmer ion rows, where `τ > 1`. The audit diagnostics accept `γ ≤ 0` only with `gamma_nonpositive_audit=1`. The ladder runner rejects it. The audit-only solver is described in [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md).
 3. Re-run the input gate for each `γ(τ)`. The `|ξ²−γ| ≤ 0.05` window moves with `γ`, so a sample allowed at `γ=1` may be blocked. A blocked row stays blocked.
 4. Tabulate fixed-`γ` and fixed-density `Re χ` side by side, from both production and the reference.
