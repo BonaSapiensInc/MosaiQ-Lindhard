@@ -39,8 +39,9 @@ inline constexpr double default_omega_step = 0.02;
 /// Dynamic $S_{ee}$ export ceiling for Figure~5 plasmon background ($\bar{\omega} \le 6.5$).
 inline constexpr double structure_factor_export_omega_max = 6.5;
 
-inline constexpr double static_omega_min = 0.01;
+/// Static S(q) covers |ω̄| ≤ static_omega_max or the kinematic bound, whichever is larger.
 inline constexpr double static_omega_max = 30.0;
+/// Largest mean node spacing. Narrow peaks are refined separately.
 inline constexpr double static_omega_step = 0.002;
 
 inline constexpr double coulomb_softening = 0.01;
@@ -130,16 +131,19 @@ struct StaticStructureFactor {
 
 /// How \p omega_max is interpreted by integrate_static_structure_factor.
 enum class OmegaBoundMode {
-    /// Legacy: integrate at least to max(omega_max, kinematic ω̄_max(q)).
+    /// Integrate at least over |ω̄| ≤ max(omega_max, kinematic ω̄_max(q)).
     FloorThenKinematic,
-    /// Hard ceiling: integrate only up to omega_max (truncation / ω̄_cut).
+    /// Hard ceiling: integrate only over |ω̄| ≤ omega_max (truncation / ω̄_cut).
     HardCeiling,
 };
 
+/// S_ab(q) = ∫ S_ab(q, ω) dω over positive and negative ω, normalized so that S_ee → 1 and
+/// S_ii → 1 at large q. \p omega_step is the largest mean node spacing. Collective modes are
+/// located from Re ε and refined, and an undamped mode is added by its weight.
+/// Returns NaN when omega_max or omega_step is not positive.
 [[nodiscard]] StaticStructureFactor integrate_static_structure_factor(
     double q,
     const PlasmaContext& plasma,
-    double omega_min,
     double omega_max,
     double omega_step,
     ResponsePathway pathway = ResponsePathway::ZetaRPA,

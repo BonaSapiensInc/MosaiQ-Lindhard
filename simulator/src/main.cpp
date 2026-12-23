@@ -90,11 +90,11 @@ void print_usage(const char* program)
               << "            (default: zeta-rpa — multi-component manuscript pipeline)\n"
               << "            polylog-rpa is scalar Pathway A (requires --scalar-diagnostic)\n"
               << "  --gamma   plasma coupling Gamma for optional scalar diagnostic export\n"
-              << "  --omega-cut / --omega-bar-cut  hard upper bound on ω̄ integration / export\n"
-              << "            (>= 0, finite). Default: legacy kinematic/floor behavior for\n"
+              << "  --omega-cut / --omega-bar-cut  hard bound on ω̄. Static S(q) covers |ω̄| <= cut;\n"
+              << "            the S(q,ω) export stops at cut (>= 0, finite). Default: kinematic for\n"
               << "            static S(q); dynamic S(q,ω) export ceiling "
               << structure_factor_export_omega_max << ".\n"
-              << "  --omega-step  ω̄ step for static S(q) gamma-sweep (default "
+              << "  --omega-step  largest mean ω̄ node spacing for static S(q) gamma-sweep (default "
               << static_omega_step << ")\n"
               << "  --q-max   upper q̄ for gamma-sweep grid (default " << default_q_max << ")\n"
               << "  --scalar-diagnostic  write scalar Zeta/PolyLog-RPA grids (opt-in; does not "
@@ -446,14 +446,13 @@ int run_gamma_sweep_mode(double rs,
     output << "# MosaiQ-Lindhard CLI — static structure factor gamma sweep\n";
     output << "# ResponsePathway = " << pathway_label(pathway) << '\n';
     if (hard_cut) {
-        output << "# S(q) = integral S(q, omega) d omega_bar over ["
-               << static_omega_min << ", " << omega_max_arg
+        output << "# S(q) = integral S(q, omega) d omega_bar over [-"
+               << omega_max_arg << ", " << omega_max_arg
                << "] (hard --omega-cut) step " << omega_step << '\n';
         output << "# omega_cut = " << std::setprecision(12) << omega_max_arg << '\n';
     } else {
-        output << "# S(q) = integral S(q, omega) d omega_bar over ["
-               << static_omega_min << ", max(" << static_omega_max
-               << ", kinematic ω̄_max)] step " << omega_step << '\n';
+        output << "# S(q) = integral S(q, omega) d omega_bar over |omega_bar| <= max("
+               << static_omega_max << ", kinematic ω̄_max), step " << omega_step << '\n';
     }
     output << "# q_max = " << q_max << '\n';
     output << std::scientific << std::setprecision(12);
@@ -488,7 +487,6 @@ int run_gamma_sweep_mode(double rs,
             const StaticStructureFactor static_sq = integrate_static_structure_factor(
                 q,
                 plasma,
-                static_omega_min,
                 omega_max_arg,
                 omega_step,
                 pathway,

@@ -17,6 +17,7 @@
 #include "physics/ChemicalPotential.hpp"
 #include "physics/Constants.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <complex>
@@ -25,6 +26,7 @@
 #include <iostream>
 #include <limits>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -56,6 +58,15 @@ inline constexpr double tolerance_f_sum = 1.0e-9;
 // plasma target is the leading order in q, so its limit covers the next order.
 inline constexpr double tolerance_static_kk = 1.0e-6;
 inline constexpr double tolerance_plasma_frequency = 1.0e-3;
+
+// Static S(q). Also set before the first run. All are absolute except the last two.
+// Debye–Hückel is classical. At these states exchange and diffraction move S by up to about 5e-4.
+inline constexpr double tolerance_debye_hueckel = 1.0e-3;
+inline constexpr double tolerance_free_static = 1.0e-6;
+inline constexpr double tolerance_node_spacing = 1.0e-6;
+// The three S differ at order q². The plasmon carries nearly all of S_ee + S_ii − 2 S_ei.
+inline constexpr double tolerance_neutrality_spread = 0.025;
+inline constexpr double tolerance_charge_fluctuation = 1.0e-2;
 inline constexpr double tolerance_conductivity_noninteracting = 1.0e-10;
 inline constexpr double tolerance_conductivity_factorization = 1.0e-10;
 inline constexpr double tolerance_chi_f_sum_moment = 0.02;
@@ -595,6 +606,133 @@ void test_response_across_densities()
     std::cout << "\nStatic KK and plasma frequency passed at every r_s.\n";
 }
 
+[[nodiscard]] StaticStructureFactor static_rpa(double q,
+                                               const PlasmaContext& plasma,
+                                               double omega_step = 0.05)
+{
+    return integrate_static_structure_factor(q, plasma, static_omega_max, omega_step,
+                                             ResponsePathway::StandardRPA);
+}
+
+void check_static(const char* name, double value, double target, double tolerance)
+{
+    std::cout << "  " << name << " = " << value << "  target = " << target
+              << "  difference = " << value - target << "  tolerance = " << tolerance << '\n';
+    assert(std::abs(value - target) <= tolerance);
+}
+
+/// Classical two-component limit, S_ee = S_ii = (Q² + κ²)/(Q² + 2κ²) and S_ei = κ²/(Q² + 2κ²),
+/// with κ² = 4πn/T and the softened Q² = q² + s².
+void test_debye_hueckel_limit()
+{
+    for (const auto& [wigner_seitz, kelvin] :
+         {std::pair{1.0, 1.0e8}, {2.0, 1.0e7}, {5.0, 1.0e7}}) {
+        PlasmaContext plasma{};
+        assert(build_plasma_context(wigner_seitz, kelvin, plasma));
+        const double k_f = plasma.electron.k_f;
+        const double kappa_sq =
+            4.0 * constants::pi * plasma.n / constants::temperature_kelvin_to_hartree(kelvin);
+        for (const double q_over_kappa : {0.3, 1.0, 3.0}) {
+            const double q = q_over_kappa * std::sqrt(kappa_sq) / k_f;
+            const double q_sq = k_f * k_f * (q * q + coulomb_softening * coulomb_softening);
+            const double same = (q_sq + kappa_sq) / (q_sq + 2.0 * kappa_sq);
+            const double cross = kappa_sq / (q_sq + 2.0 * kappa_sq);
+            const StaticStructureFactor s = static_rpa(q, plasma);
+            std::cout << "Debye-Hueckel: r_s = " << wigner_seitz << "  T_K = " << kelvin
+                      << "  q/kappa = " << q_over_kappa << '\n';
+            check_static("S_ee", s.S_ee, same, tolerance_debye_hueckel);
+            check_static("S_ii", s.S_ii, same, tolerance_debye_hueckel);
+            check_static("S_ei", s.S_ei, cross, tolerance_debye_hueckel);
+        }
+    }
+}
+
+/// Ideal gas from the Fermi occupations alone: S(q) = 1 − (2/n) ∫ f(k) f(k + q) d³k/(2π)³. The
+/// angular integral is done in closed form.
+[[nodiscard]] double free_static(double q, const PlasmaSpecies& species)
+{
+    const double gamma = species.gamma.raw();
+    const double tau = species.tau.raw();
+    const auto log_occupation = [&](double k) {
+        const double x = (gamma - k * k) / tau;
+        return x > 0.0 ? x + std::log1p(std::exp(-x)) : std::log1p(std::exp(x));
+    };
+    constexpr int intervals = 40000;
+    const double k_max = std::sqrt(std::max(gamma, 0.0) + 40.0 * tau);
+    double overlap = 0.0;
+    for (int i = 0; i < intervals; ++i) {
+        const double k = (i + 0.5) * k_max / intervals;
+        const double occupation = 1.0 / (std::exp((k * k - gamma) / tau) + 1.0);
+        overlap += k * occupation * (log_occupation(k - q) - log_occupation(k + q)) * k_max /
+                   intervals;
+    }
+    return 1.0 - 0.75 * tau / q * overlap;
+}
+
+void test_free_static_structure_factor()
+{
+    for (const auto& [wigner_seitz, kelvin] :
+         {std::pair{1.0, 1.0e4}, {2.0, 1.0e4}, {5.0, 1.0e4}, {2.0, 1.0e5}}) {
+        PlasmaContext plasma{};
+        assert(build_plasma_context(wigner_seitz, kelvin, plasma));
+        // v ∝ 1/k_F², while D and χ̃ do not read k_f. This removes the coupling and nothing else.
+        PlasmaContext uncoupled = plasma;
+        uncoupled.electron.k_f *= 1.0e12;
+        uncoupled.ion.k_f *= 1.0e12;
+        for (const double q : {0.1, 0.5, 1.0, 2.0, 4.0}) {
+            const StaticStructureFactor s = static_rpa(q, uncoupled);
+            std::cout << "Uncoupled: r_s = " << wigner_seitz << "  T_K = " << kelvin
+                      << "  q_bar = " << q << '\n';
+            check_static("S_ee", s.S_ee, free_static(q, plasma.electron), tolerance_free_static);
+            check_static("S_ii", s.S_ii, free_static(q, plasma.ion), tolerance_free_static);
+            check_static("S_ei", s.S_ei, 0.0, tolerance_free_static);
+        }
+    }
+}
+
+/// At small q the three S agree up to order q², and the rest is the plasmon:
+/// S_ee + S_ii − 2 S_ei = q²(1 + m_e/m_i)/(2ω) coth(ω/2T) at the plasma frequency ω.
+void test_charge_neutrality()
+{
+    constexpr double q = 0.02;
+    for (const double wigner_seitz : response_rs_values) {
+        PlasmaContext plasma{};
+        assert(build_plasma_context(wigner_seitz, T_kelvin, plasma));
+        const StaticStructureFactor s = static_rpa(q, plasma);
+        const double k_f = plasma.electron.k_f;
+        const double mass_sum = 1.0 + 1.0 / plasma.ion.mass;
+        const double omega = std::sqrt(4.0 * constants::pi * plasma.n * mass_sum * q * q /
+                                       (q * q + coulomb_softening * coulomb_softening));
+        const double plasmon =
+            q * q * k_f * k_f * mass_sum / (2.0 * omega) /
+            std::tanh(0.5 * omega / constants::temperature_kelvin_to_hartree(T_kelvin));
+        const double charge = s.S_ee + s.S_ii - 2.0 * s.S_ei;
+        const double spread =
+            std::max({s.S_ee, s.S_ii, s.S_ei}) - std::min({s.S_ee, s.S_ii, s.S_ei});
+        std::cout << "Neutrality: r_s = " << wigner_seitz << "  q_bar = " << q
+                  << "  S_ee = " << s.S_ee << "  S_ii = " << s.S_ii << "  S_ei = " << s.S_ei
+                  << '\n';
+        check_static("spread / S_ee", spread / s.S_ee, 0.0, tolerance_neutrality_spread);
+        check_static("charge fluctuation / plasmon", charge / plasmon, 1.0,
+                     tolerance_charge_fluctuation);
+    }
+}
+
+/// The requested node spacing must not matter, including where the modes are narrow.
+void test_static_node_spacing()
+{
+    PlasmaContext plasma{};
+    assert(build_plasma_context(rs, T_kelvin, plasma));
+    for (const double q : {0.02, 0.1, 0.5, 1.0, 4.0}) {
+        const StaticStructureFactor coarse = static_rpa(q, plasma, 0.2);
+        const StaticStructureFactor fine = static_rpa(q, plasma, 0.01);
+        std::cout << "Node spacing 0.2 against 0.01: q_bar = " << q << '\n';
+        check_static("S_ee", coarse.S_ee, fine.S_ee, tolerance_node_spacing);
+        check_static("S_ii", coarse.S_ii, fine.S_ii, tolerance_node_spacing);
+        check_static("S_ei", coarse.S_ei, fine.S_ei, tolerance_node_spacing);
+    }
+}
+
 }  // namespace
 
 int main()
@@ -602,5 +740,10 @@ int main()
     test_bose_einstein_high_frequency_limit();
     test_dynamic_structure_factor_sum_rules();
     test_response_across_densities();
+    test_debye_hueckel_limit();
+    test_free_static_structure_factor();
+    test_charge_neutrality();
+    test_static_node_spacing();
+    std::cout << "\nStatic S(q) checks passed.\n";
     return 0;
 }

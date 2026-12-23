@@ -10,12 +10,14 @@
 
 #include "engine/StructureFactor.hpp"
 
-#include "core/TrapezoidalIntegration.hpp"
 #include "engine/Lindhard.hpp"
 #include "physics/ChemicalPotential.hpp"
 #include "physics/Constants.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <sstream>
 
@@ -330,74 +332,297 @@ double dynamic_structure_factor_omega_step(double omega_max) noexcept
     return std::max(default_omega_step, omega_max / dynamic_sq_omega_mesh_target);
 }
 
+namespace {
+
+/// ee, ii, ei.
+using Channels = std::array<double, 3>;
+
+/// 15-point Kronrod rule on [-1, 1], node 0 last. Odd entries are the 7-point Gauss nodes.
+constexpr std::array<double, 8> kronrod_nodes{
+    0.991455371120812639206854697526329, 0.949107912342758524526189684047851,
+    0.864864423359769072789712788640926, 0.741531185599394439863864773280788,
+    0.586087235467691130294144691693013, 0.405845151377397166906606412076961,
+    0.207784955007898467600689403773245, 0.0,
+};
+constexpr std::array<double, 8> kronrod_weights{
+    0.022935322010529224963732008058970, 0.063092092629978553290700663189204,
+    0.104790010322250183839876322541518, 0.140653259715525918745189590510238,
+    0.169004726639267902826583426598550, 0.190350578064785409913256402421014,
+    0.204432940075298892414161999234649, 0.209482141084727828012999174891714,
+};
+constexpr std::array<double, 4> gauss7_weights{
+    0.129484966168869693270611432679082, 0.279705391489276667901467771423780,
+    0.381830050505118944950369775488975, 0.417959183673469387755102040816327,
+};
+
+/// Error allowed per panel, in units of S(q). The estimate far exceeds the actual error.
+constexpr double panel_tolerance = 1.0e-9;
+constexpr int panel_max_depth = 30;
+constexpr int mode_scan_nodes = 6000;
+/// A minimum of Re ε above this is no resonance. Where Re ε is flat, most are rounding noise.
+constexpr double damped_mode_epsilon = 0.9;
+/// Lowest frequency that the seed panels and the mode scan resolve, relative to the cut.
+constexpr double lowest_relative_omega = 1.0e-9;
+
+struct CollectiveMode {
+    double omega{};
+    double width{};        ///< |Im ε / (dRe ε/dω)|. 0 when only the position is known.
+    double half_window{};  ///< Nonzero for an undamped mode, integrated in closed form
+    Channels weight{};     ///< Integral over that window
+};
+
+class StaticIntegrator {
+public:
+    StaticIntegrator(double q, const PlasmaContext& plasma, ResponsePathway pathway) noexcept
+        : q_{q}, plasma_{plasma}, pathway_{pathway}
+    {
+        // S_ab = (E_F,e / πn) ∫ −Im χ_ab/(1 − e^{−ω̄/τ}) dω̄ with the density of states kept in χ,
+        // so one factor serves all three channels. Written with χ̃_ab = χ_ab/√(D_a D_b), it is
+        // 3/(2π) times 1 for ee, m_i/m_e for ii, and √(m_i/m_e) for ei.
+        scale_ = reduced_lindhard_static_normalization() /
+                 density_of_states_at_fermi(plasma.n, plasma.electron.E_F);
+    }
+
+    [[nodiscard]] double epsilon_real(double omega) const noexcept
+    {
+        return evaluate_rpa_response(q_, omega, plasma_, pathway_).epsilon.real();
+    }
+
+    /// S(ω) + S(−ω) = −Im χ coth(ω/2τ), because Im χ is odd in ω.
+    [[nodiscard]] Channels both_signs(double omega) const noexcept
+    {
+        const auto rpa = evaluate_rpa_response(q_, omega, plasma_, pathway_);
+        const double thermal = thermal_factor(omega);
+        return Channels{-rpa.chi_ee.imag() * thermal * scale_,
+                        -rpa.chi_ii.imag() * thermal * scale_,
+                        -rpa.chi_ei.imag() * thermal * scale_};
+    }
+
+    /// Adaptive Gauss–Kronrod on [low, high].
+    void add_panel(double low, double high, int depth, Channels& sum) const noexcept
+    {
+        const double mid = 0.5 * (low + high);
+        const double half = 0.5 * (high - low);
+        Channels kronrod{};
+        Channels gauss{};
+        const auto add = [&](double omega, std::size_t k) {
+            const Channels value = both_signs(omega);
+            for (std::size_t c = 0; c < value.size(); ++c) {
+                kronrod[c] += half * kronrod_weights[k] * value[c];
+                if (k % 2 == 1) {
+                    gauss[c] += half * gauss7_weights[k / 2] * value[c];
+                }
+            }
+        };
+        for (std::size_t k = 0; k + 1 < kronrod_nodes.size(); ++k) {
+            add(mid - half * kronrod_nodes[k], k);
+            add(mid + half * kronrod_nodes[k], k);
+        }
+        add(mid, kronrod_nodes.size() - 1);
+
+        double error = 0.0;
+        for (std::size_t c = 0; c < sum.size(); ++c) {
+            error = std::max(error, std::abs(kronrod[c] - gauss[c]));
+        }
+        if (error > panel_tolerance && depth > 0) {
+            add_panel(low, mid, depth - 1, sum);
+            add_panel(mid, high, depth - 1, sum);
+            return;
+        }
+        for (std::size_t c = 0; c < sum.size(); ++c) {
+            sum[c] += kronrod[c];
+        }
+    }
+
+    /// Zeros of Re ε on (0, cut), and its small positive minima, where a mode is just damped out.
+    [[nodiscard]] std::vector<CollectiveMode> find_modes(double cut) const
+    {
+        std::vector<double> omega(mode_scan_nodes + 1);
+        std::vector<double> value(mode_scan_nodes + 1);
+        for (int i = 0; i <= mode_scan_nodes; ++i) {
+            const auto k = static_cast<std::size_t>(i);
+            omega[k] = cut * std::pow(lowest_relative_omega,
+                                      1.0 - static_cast<double>(i) / mode_scan_nodes);
+            value[k] = epsilon_real(omega[k]);
+        }
+
+        std::vector<CollectiveMode> modes;
+        const auto add_zero = [&](double low, double high, double value_low) {
+            for (int k = 0; k < 80; ++k) {
+                const double mid = 0.5 * (low + high);
+                (epsilon_real(mid) * value_low > 0.0 ? low : high) = mid;
+            }
+            modes.push_back(CollectiveMode{.omega = 0.5 * (low + high)});
+        };
+        for (std::size_t i = 1; i < omega.size(); ++i) {
+            if (value[i - 1] * value[i] < 0.0) {
+                add_zero(omega[i - 1], omega[i], value[i - 1]);
+            } else if (i + 1 < omega.size() && value[i] > 0.0 && value[i] < damped_mode_epsilon &&
+                       value[i] <= value[i - 1] && value[i] < value[i + 1]) {
+                // Two zeros can sit between scan nodes.
+                double low = omega[i - 1];
+                double high = omega[i + 1];
+                for (int k = 0; k < 80; ++k) {
+                    const double a = low + (high - low) / 3.0;
+                    const double b = high - (high - low) / 3.0;
+                    if (epsilon_real(a) < epsilon_real(b)) {
+                        high = b;
+                    } else {
+                        low = a;
+                    }
+                }
+                const double lowest = 0.5 * (low + high);
+                if (epsilon_real(lowest) < 0.0) {
+                    add_zero(omega[i - 1], lowest, value[i - 1]);
+                    add_zero(lowest, omega[i + 1], epsilon_real(lowest));
+                } else {
+                    modes.push_back(CollectiveMode{.omega = lowest});
+                }
+            }
+        }
+        std::sort(modes.begin(), modes.end(),
+                  [](const auto& a, const auto& b) { return a.omega < b.omega; });
+        for (std::size_t i = 0; i < modes.size(); ++i) {
+            double gap = 1.0e-3 * modes[i].omega;
+            if (i > 0) {
+                gap = std::min(gap, modes[i].omega - modes[i - 1].omega);
+            }
+            if (i + 1 < modes.size()) {
+                gap = std::min(gap, modes[i + 1].omega - modes[i].omega);
+            }
+            resolve_mode(0.1 * gap, cut, modes[i]);
+        }
+        return modes;
+    }
+
+private:
+    [[nodiscard]] double thermal_factor(double omega) const noexcept
+    {
+        return 1.0 / std::tanh(0.5 * omega / plasma_.electron.tau.raw());
+    }
+
+    /// Near a zero, −Im χ = N δ/(ε'²x² + δ²) with N = χε and δ = Im ε. When its width is far
+    /// below the window, no frequency grid can sample it, so its integral is used.
+    void resolve_mode(double window, double cut, CollectiveMode& mode) const noexcept
+    {
+        const double w = mode.omega;
+        const double h = 1.0e-5 * w;
+        const double slope = std::abs(epsilon_real(w + h) - epsilon_real(w - h)) / (2.0 * h);
+        const auto at_mode = evaluate_rpa_response(q_, w, plasma_, pathway_);
+        if (!(slope > 0.0) || std::abs(at_mode.epsilon.real()) > 1.0e-6) {
+            return;  // A minimum. Adaptive panels handle it.
+        }
+        mode.width = std::abs(at_mode.epsilon.imag()) / slope;
+        if (!(mode.width < 1.0e-3 * window)) {
+            return;
+        }
+        mode.half_window = window;
+        const double upper = std::min(window, cut - w);
+        const double coverage = mode.width > 0.0 ? std::atan(upper / mode.width) +
+                                                       std::atan(window / mode.width)
+                                                 : constants::pi;
+        const double shift = 1.0e-6 * w;
+        for (const double omega : {w - shift, w + shift}) {
+            const auto rpa = evaluate_rpa_response(q_, omega, plasma_, pathway_);
+            const double factor = 0.5 * coverage / slope * thermal_factor(w);
+            mode.weight[0] += factor * scale_ * (rpa.chi_ee * rpa.epsilon).real();
+            mode.weight[1] += factor * scale_ * (rpa.chi_ii * rpa.epsilon).real();
+            mode.weight[2] += factor * scale_ * (rpa.chi_ei * rpa.epsilon).real();
+        }
+    }
+
+    double q_;
+    const PlasmaContext& plasma_;
+    ResponsePathway pathway_;
+    double scale_{};
+};
+
+/// Panel edges on [0, cut]: geometric from below, then at most \p max_width apart, plus the
+/// single-particle edges of both species and graded edges around each collective mode.
+[[nodiscard]] std::vector<double> static_panel_edges(double q,
+                                                     const PlasmaContext& plasma,
+                                                     double cut,
+                                                     double max_width,
+                                                     const std::vector<CollectiveMode>& modes)
+{
+    std::vector<double> edges{0.0, cut};
+    for (double omega = lowest_relative_omega * cut; omega < cut;
+         omega += std::min(0.3 * omega, max_width)) {
+        edges.push_back(omega);
+    }
+    const auto add = [&](double omega) {
+        if (omega > 0.0 && omega < cut) {
+            edges.push_back(omega);
+        }
+    };
+    for (const PlasmaSpecies* species : {&plasma.electron, &plasma.ion}) {
+        const double to_electron_units = species->E_F / plasma.electron.E_F;
+        const double gamma = species->gamma.raw();
+        const double tau = species->tau.raw();
+        for (const double t : {-16.0, -4.0, -1.0, 0.0, 1.0, 4.0, 16.0, 36.0}) {
+            const double k = std::sqrt(std::max(0.0, std::max(gamma, 0.0) + t * tau));
+            add(to_electron_units * std::abs(q * q - 2.0 * q * k));
+            add(to_electron_units * (q * q + 2.0 * q * k));
+        }
+    }
+    for (const CollectiveMode& mode : modes) {
+        add(mode.omega);
+        const double first = mode.half_window > 0.0
+                                 ? mode.half_window
+                                 : std::max(0.5 * mode.width, 1.0e-6 * mode.omega);
+        for (double d = first; d < 0.5 * mode.omega; d *= 2.0) {
+            add(mode.omega - d);
+            add(mode.omega + d);
+        }
+    }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+    return edges;
+}
+
+}  // namespace
+
 StaticStructureFactor integrate_static_structure_factor(double q,
                                                         const PlasmaContext& plasma,
-                                                        double omega_min,
                                                         double omega_max,
                                                         double omega_step,
                                                         ResponsePathway pathway,
                                                         OmegaBoundMode omega_bound) noexcept
 {
-    std::vector<double> omega_grid;
-    std::vector<double> s_ee;
-    std::vector<double> s_ii;
-    std::vector<double> s_ei;
-
     // Kinematic continuum ceiling: ω̄_max ≈ q̄² + 2 q̄ √(γ + 36 τ).
     const double dynamic_limit =
         (q * q) + 2.0 * q * std::sqrt(std::max(0.0, plasma.electron.gamma.raw()) +
                                       36.0 * plasma.electron.tau.raw());
-    double actual_omega_max = omega_max;
-    if (omega_bound == OmegaBoundMode::FloorThenKinematic) {
-        // Legacy: omega_max is a floor; expand to kinematic bound when larger.
-        actual_omega_max = std::max(omega_max, dynamic_limit);
-    } else {
-        // Hard ceiling (CLI --omega-cut): do not integrate past omega_max.
-        actual_omega_max = omega_max;
-    }
-    if (!(actual_omega_max >= omega_min) || !(omega_step > 0.0)) {
-        return StaticStructureFactor{
-            std::numeric_limits<double>::quiet_NaN(),
-            std::numeric_limits<double>::quiet_NaN(),
-            std::numeric_limits<double>::quiet_NaN(),
-        };
+    const double cut = omega_bound == OmegaBoundMode::FloorThenKinematic
+                           ? std::max(omega_max, dynamic_limit)
+                           : omega_max;
+    if (!(cut > 0.0) || !(omega_step > 0.0)) {
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        return StaticStructureFactor{nan, nan, nan};
     }
 
-    for (double omega_e = omega_min; omega_e <= actual_omega_max + 0.5 * omega_step;
-         omega_e += omega_step) {
-        const DynamicStructureFactorSample sample =
-            evaluate_dynamic_sample(q, omega_e, plasma, pathway);
+    const StaticIntegrator integrator{q, plasma, pathway};
+    const std::vector<CollectiveMode> modes = integrator.find_modes(cut);
+    const double max_width = 2.0 * static_cast<double>(kronrod_nodes.size()) * omega_step;
+    const std::vector<double> edges = static_panel_edges(q, plasma, cut, max_width, modes);
 
-        if (!std::isfinite(sample.S_ee) || !std::isfinite(sample.S_ii) ||
-            !std::isfinite(sample.S_ei)) {
-            continue;
+    Channels sum{};
+    for (const CollectiveMode& mode : modes) {
+        for (std::size_t c = 0; c < sum.size(); ++c) {
+            sum[c] += mode.weight[c];
         }
-
-        omega_grid.push_back(omega_e);
-        s_ee.push_back(sample.S_ee);
-        s_ii.push_back(sample.S_ii * (plasma.electron.E_F / plasma.ion.E_F));
-        s_ei.push_back(sample.S_ei);
     }
-
-    if (omega_grid.size() < 2) {
-        return StaticStructureFactor{
-            std::numeric_limits<double>::quiet_NaN(),
-            std::numeric_limits<double>::quiet_NaN(),
-            std::numeric_limits<double>::quiet_NaN(),
-        };
+    for (std::size_t i = 1; i < edges.size(); ++i) {
+        const double mid = 0.5 * (edges[i - 1] + edges[i]);
+        const bool in_closed_form =
+            std::any_of(modes.begin(), modes.end(), [mid](const CollectiveMode& mode) {
+                return std::abs(mid - mode.omega) < mode.half_window;
+            });
+        if (!in_closed_form) {
+            integrator.add_panel(edges[i - 1], edges[i], panel_max_depth, sum);
+        }
     }
-
-    const double raw_s_ee = trapezoidal_integrate(omega_grid, s_ee);
-    const double raw_s_ii = trapezoidal_integrate(omega_grid, s_ii);
-    const double raw_s_ei = trapezoidal_integrate(omega_grid, s_ei);
-
-    const double normalization = reduced_lindhard_static_normalization();
-
-    return StaticStructureFactor{
-        raw_s_ee * normalization,
-        raw_s_ii * normalization,
-        raw_s_ei * normalization,
-    };
+    return StaticStructureFactor{sum[0], sum[1], sum[2]};
 }
 
 }  // namespace mosaiq
