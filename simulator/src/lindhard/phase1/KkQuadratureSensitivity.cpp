@@ -130,7 +130,104 @@ constexpr double gl_w[5] = {0.2955242247147529, 0.2692667193099963, 0.2190863625
     return total;
 }
 
+template<typename F>
+[[nodiscard]] double integrate_panels(double upper, int panels, F f)
+{
+    const double half = 0.5 * upper / panels;
+    double total = 0.0;
+    for (int i = 0; i < panels; ++i) {
+        const double mid = (2.0 * i + 1.0) * half;
+        for (int g = 0; g < 5; ++g) {
+            total += half * gl_w[g] * (f(mid - half * gl_x[g]) + f(mid + half * gl_x[g]));
+        }
+    }
+    return total;
+}
+
+/// Occupation tails beyond this many tau are below binary64 resolution of 2/3.
+constexpr double density_tail = 60.0;
+
 }  // namespace
+
+double kk_density_residual(double gamma, double tau, int subdivisions)
+{
+    if (!std::isfinite(gamma) || !std::isfinite(tau) || !(tau >= 0.0) || subdivisions < 1) {
+        throw std::invalid_argument("density residual is outside its domain");
+    }
+    // (2/3)(gamma^{3/2} - 1) without cancellation near gamma=1.
+    const double filled =
+        gamma > 0.0 ? kk_density_target * std::expm1(1.5 * std::log(gamma)) : -kk_density_target;
+    if (!(tau > 0.0)) {
+        return filled;
+    }
+    const double eta = gamma / tau;
+    if (eta >= density_tail) {
+        // Particle-hole form: only the small thermal part is integrated.
+        return filled + tau * integrate_panels(density_tail, 60 * subdivisions, [&](double t) {
+                   const double x = tau * t;
+                   const double root_difference =
+                       2.0 * x / (std::sqrt(gamma + x) + std::sqrt(std::max(gamma - x, 0.0)));
+                   return root_difference / (std::exp(t) + 1.0);
+               });
+    }
+    // x = tau u^2 removes the square-root endpoint.
+    const double upper = std::sqrt(std::max(eta, 0.0) + density_tail);
+    return tau * std::sqrt(tau) * integrate_panels(upper, 128 * subdivisions, [&](double u) {
+               return 2.0 * u * u / (std::exp(u * u - eta) + 1.0);
+           }) -
+           kk_density_target;
+}
+
+KkFixedDensityGamma solve_kk_fixed_density_gamma(double tau, bool allow_gamma_nonpositive_audit)
+{
+    if (!std::isfinite(tau) || !(tau >= 0.0)) {
+        throw std::invalid_argument("fixed-density solver needs finite tau >= 0");
+    }
+    KkFixedDensityGamma result;
+    result.tau = tau;
+    if (tau > 0.0) {
+        // The residual rises with gamma and is positive at gamma=1 for tau > 0.
+        double high = 1.0;
+        double width = tau;
+        double low = high - width;
+        while (kk_density_residual(low, tau) > 0.0) {
+            high = low;
+            width *= 2.0;
+            low = high - width;
+        }
+        for (double mid = low + 0.5 * (high - low); mid > low && mid < high;
+             mid = low + 0.5 * (high - low)) {
+            (kk_density_residual(mid, tau) > 0.0 ? high : low) = mid;
+        }
+        result.gamma = std::abs(kk_density_residual(low, tau)) <
+                               std::abs(kk_density_residual(high, tau))
+                           ? low
+                           : high;
+    }
+    if (result.gamma <= 0.0 && !allow_gamma_nonpositive_audit) {
+        throw std::invalid_argument(
+            "fixed-density gamma <= 0 needs allow_gamma_nonpositive_audit");
+    }
+    result.density_residual = kk_density_residual(result.gamma, tau);
+    result.quadrature_error =
+        std::abs(result.density_residual - kk_density_residual(result.gamma, tau, 2));
+    result.within_tol_n =
+        std::abs(result.density_residual) + result.quadrature_error <= kk_tol_n;
+    return result;
+}
+
+KkSample kk_fixed_density_sample(double q_bar, double omega_bar, double tau,
+                                 bool allow_gamma_nonpositive_audit)
+{
+    KkSample sample;
+    sample.q_bar = q_bar;
+    sample.omega_bar = omega_bar;
+    sample.tau = tau;
+    sample.gamma = solve_kk_fixed_density_gamma(tau, allow_gamma_nonpositive_audit).gamma;
+    sample.gamma_nonpositive_audit = sample.gamma <= 0.0;
+    sample.gamma_rule = KkGammaRule::FixedDensity;
+    return sample;
+}
 
 KkGrid kk_production_grid() noexcept
 {
@@ -287,12 +384,19 @@ KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
     row.reference = kk_re_reference(sample, 3);
     row.reference_error = std::abs(row.reference - kk_re_reference(sample, 1));
     row.fallback_flag = !std::isfinite(row.re) || !std::isfinite(row.reference);
+    if (sample.gamma_rule == KkGammaRule::FixedDensity) {
+        row.density_residual = kk_density_residual(sample.gamma, sample.tau);
+        const double error =
+            std::abs(row.density_residual - kk_density_residual(sample.gamma, sample.tau, 2));
+        row.within_tol_n = std::abs(row.density_residual) + error <= kk_tol_n;
+    }
     return row;
 }
 
 std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
 {
     const bool has_trend = row.trend.status != KkTrendStatus::NotEvaluated;
+    const bool fixed_density = row.sample.gamma_rule == KkGammaRule::FixedDensity;
     const auto number = [](double value, bool available) {
         if (!available || !std::isfinite(value)) {
             return std::string{"\"n/a\""};
@@ -307,6 +411,12 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << ",\"q_bar\":" << number(row.sample.q_bar, true)
         << ",\"omega_bar\":" << number(row.sample.omega_bar, true)
         << ",\"gamma\":" << number(row.sample.gamma, true)
+        << ",\"gamma_rule\":\""
+        << (fixed_density ? "fixed_density"
+                          : (row.sample.gamma == 1.0 ? "fixed_unity" : "fixed_probe"))
+        << "\",\"density_residual\":" << number(row.density_residual, fixed_density)
+        << ",\"within_tol_n\":"
+        << (fixed_density ? std::to_string(row.within_tol_n ? 1 : 0) : std::string{"\"n/a\""})
         << ",\"gamma_nonpositive_audit\":" << (row.sample.gamma_nonpositive_audit ? 1 : 0)
         << ",\"diagnostic_path\":\""
         << (row.path == KkDiagnosticPath::FdOnly ? "fd_only" : "excised") << "\""
@@ -331,8 +441,9 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << ",\"rung\":\"Fp64\",\"fallback_flag\":" << (row.fallback_flag ? 1 : 0)
         << ",\"PRECISION_HOLD\":" << (row.fallback_flag ? 1 : 0)
         << ",\"row_disposition\":\""
-        << (row.sample.gamma_nonpositive_audit ? "gamma_nonpositive_non_promoting"
-                                               : "audit_only")
+        << (!row.within_tol_n ? "density_residual_excluded"
+            : row.sample.gamma_nonpositive_audit ? "gamma_nonpositive_non_promoting"
+                                                 : "audit_only")
         << "\",\"allow_promote\":0,\"physics_sc_claimed\":0}";
     return out.str();
 }

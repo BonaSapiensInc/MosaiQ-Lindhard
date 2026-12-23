@@ -78,7 +78,7 @@ For the ion at 1 K, steps `h` to `h/16` give `pending`, `decreasing`, `decreasin
 
 ## 4. Still missing
 
-- Fixed-density `γ(T)` solver.
+- Fixed-density `γ(T)` solver. Added later, see [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md).
 - Variable grids on Fp128 / Fp256.
 - Off-ladder temperatures on all rungs.
 - Reference precision for electron shifts near 1 K.

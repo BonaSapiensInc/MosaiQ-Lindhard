@@ -15,7 +15,13 @@
 
 namespace mosaiq::lindhard::phase1 {
 
-/// Reduced sample. gamma is an input; it is not solved at fixed density here.
+/// How gamma was chosen. Fixed is logged as fixed_unity for gamma=1, else fixed_probe.
+enum class KkGammaRule {
+    Fixed,
+    FixedDensity,
+};
+
+/// Reduced sample. gamma is an input. Use kk_fixed_density_sample to solve for it.
 struct KkSample {
     double q_bar{0.50};
     double omega_bar{0.30};
@@ -23,7 +29,37 @@ struct KkSample {
     double gamma{1.0};
     /// Must be true for gamma <= 0, and only then. Otherwise the sample is refused.
     bool gamma_nonpositive_audit{false};
+    KkGammaRule gamma_rule{KkGammaRule::Fixed};
 };
+
+/// tolerance_draft_v3.md tol_n: absolute residual of the density integral.
+inline constexpr double kk_density_target = 2.0 / 3.0;
+inline constexpr double kk_tol_n = 1.0e-6;
+
+/// int_0^inf sqrt(x)/(exp((x-gamma)/tau)+1) dx - 2/3, in units of the species' own E_F.
+/// Accepts any finite gamma; it is a density, not a response. subdivisions >= 1.
+[[nodiscard]] double kk_density_residual(double gamma, double tau, int subdivisions = 1);
+
+struct KkFixedDensityGamma {
+    double tau{0.0};
+    double gamma{1.0};
+    double density_residual{0.0};
+    /// Change of the residual when every quadrature panel is halved.
+    double quadrature_error{0.0};
+    /// |density_residual| + quadrature_error <= kk_tol_n.
+    bool within_tol_n{false};
+};
+
+/// Solves the residual for gamma by bisection to adjacent binary64 values, not to
+/// tol_n: at low tau, gamma=1 itself is inside tol_n. Audit only. A root gamma <= 0
+/// throws unless allow_gamma_nonpositive_audit is true.
+[[nodiscard]] KkFixedDensityGamma solve_kk_fixed_density_gamma(
+    double tau, bool allow_gamma_nonpositive_audit = false);
+
+/// Sample at the solved gamma, tagged FixedDensity. gamma_nonpositive_audit is set
+/// only when the root is <= 0. The omega~mu window is not checked here.
+[[nodiscard]] KkSample kk_fixed_density_sample(double q_bar, double omega_bar, double tau,
+                                               bool allow_gamma_nonpositive_audit = false);
 
 /// Sinc grid: nodes (k+grid_shift)*step for |k| <= half_nodes, residual cut at
 /// cut_multiplier*tau. grid_shift is a fraction of one step in [-0.5, 0.5]. It is
@@ -103,6 +139,10 @@ struct KkDiagnosticRow {
     /// -1 on the fd_only path, which has no residual cut. Logged as "n/a".
     int surviving_nodes{-1};
     bool fallback_flag{false};
+    /// Recomputed from (gamma, tau) for FixedDensity samples. Logged as "n/a" otherwise.
+    double density_residual{0.0};
+    /// False excludes a FixedDensity row from any decision.
+    bool within_tol_n{true};
     KkTrendStep trend{};
 };
 

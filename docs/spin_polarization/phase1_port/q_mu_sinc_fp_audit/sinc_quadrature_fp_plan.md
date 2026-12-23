@@ -30,7 +30,7 @@ The current code cannot run the whole plan. Each item needs a later directive th
 | Need | Current state | Used by |
 |------|---------------|---------|
 | Diagnostics for `γ ≤ 0` | **Available**, audit only. See [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Stage 3 |
-| Fixed-density `γ(T)` solver, residual within `tol_n` | **Missing. Blocks every `T_min` sweep** | Stage 3 |
+| Fixed-density `γ(T)` solver, residual within `tol_n` | **Available**, audit only. See [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Stage 3 |
 | Grid shift | **Available**, audit only, Fp64. Edge-aligned values fit the existing `±0.5` range | Stage 1 |
 | `residual_nodes_near_edge` and `shift_status` fields | Not logged. The code counts only nodes inside the cut, both edges together | Stage 1 |
 | Variable grid on Fp128 / Fp256 | **Missing. Blocks every `T_min` sweep.** The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
@@ -38,7 +38,7 @@ The current code cannot run the whole plan. Each item needs a later directive th
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
 | Run HEAD in the log | `git_lindhard` is a fixed default SHA | All |
 
-No `T_min` sweep starts, including Stage 1, until the fixed-density solver and the variable Fp128 / Fp256 grids both exist. The other missing items still block the stages that use them.
+No `T_min` sweep starts, including Stage 1, until the variable Fp128 / Fp256 grids exist. The other blocking item, the fixed-density solver, is now available. The other missing items still block the stages that use them.
 
 A stage whose prerequisite is missing is recorded as `not_run`. It is not approximated with a different sample.
 
@@ -176,7 +176,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 | Provenance | Branch, run HEAD, parent, base anchor, commands, exit codes, toolchain, log sha256 |
 | Execution | `executed`, `not_run`, `unresolved`, or `aborted` for each stage, with the reason |
 | Tolerances | Every value in §3 and the commit that fixed it |
-| Sample | `species`, `T_kelvin`, `tau`, `q_bar`, `omega_bar`, `gamma`, `gamma_rule` (`fixed_unity` or `fixed_density`), density residual |
+| Sample | `species`, `T_kelvin`, `tau`, `q_bar`, `omega_bar`, `gamma`, `gamma_rule` (`fixed_unity`, `fixed_probe`, or `fixed_density`), density residual |
 | Grid | Step, half-nodes, extent, cut, shift and its kind (`fixed`, `edge_plus`, `edge_minus`), kept and cut residual nodes, `residual_nodes_near_edge` at each edge, shift spread, `shift_status` |
 | Precision | `rung_request`, `rung`, `path_tag`, `fallback_flag`, `PRECISION_HOLD`, `precision_hold_reason`, `ulp_downcast` |
 | Result | Production, reference, reference error, `E_abs`, `E_th`, rung differences, grid differences |
@@ -194,7 +194,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Add the fixed-density solver first, then the variable Fp128 / Fp256 grids and the near-edge fields, each as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Add the variable Fp128 / Fp256 grids and then the near-edge fields, each as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
 
 ---
 

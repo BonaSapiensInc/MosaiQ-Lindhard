@@ -17,6 +17,7 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 | [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) | Definition of `T_min` and the five audit stages |
 | [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) | Parameters, sweeps, edge-aligned shifts with the near-edge node criterion, prerequisites, stop table, and report fields |
 | [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) | Audit-only grid-shift and `γ ≤ 0` controls, with point checks |
+| [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Audit-only fixed-density `γ(T)` solver, with solved values |
 | [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | **Current.** All limits in force, the rounding-floor rule, and floor rules |
 | [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, which still relies on its explanations and definitions |
 | [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Historical record. Superseded by v2, then v3 |
@@ -59,11 +60,11 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and three tolerance drafts, of which v3 is current. No `T_min` sweep was run for it. Tests of the audit controls are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and three tolerance drafts, of which v3 is current. No `T_min` sweep was run for it. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md) and [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
-**Proposal.** Authorize the fixed-density `γ(T)` solver and the variable Fp128 / Fp256 grids under separate directives. No `T_min` sweep starts before both exist (plan §2).
+**Proposal.** Authorize the variable Fp128 / Fp256 grids under a separate directive. No `T_min` sweep starts before they exist (plan §2).
 
 ---
 
