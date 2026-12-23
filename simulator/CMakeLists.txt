@@ -109,6 +109,7 @@ if(MOSAIQ_LINDHARD_BUILD_PHASE1)
         src/lindhard/phase1/InteractionSmoke.cpp
         src/lindhard/phase1/KkPrecision.cpp
         src/lindhard/phase1/KkLadderAudit.cpp
+        src/lindhard/phase1/KkFloorDiagnostic.cpp
         src/lindhard/phase1/KkQuadratureSensitivity.cpp
         src/lindhard/phase1/HedinLoop.cpp
         src/lindhard/phase1/ParquetContinuum.cpp

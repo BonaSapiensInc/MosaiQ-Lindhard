@@ -136,7 +136,7 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** The v5 trend fields needed before Stage 2 are now coded ([`trend_gate_fields_note.md`](trend_gate_fields_note.md)). Stage 2 has since been run ([`stage2_run_note.md`](stage2_run_note.md)). That note also holds a fixed-density comparison. It does not close Stage 3, which stays `not_run` until a separate directive. The v6 ion floor labels also need a code directive before any run can use them.
+**Proposal.** The v5 trend fields needed before Stage 2 are now coded ([`trend_gate_fields_note.md`](trend_gate_fields_note.md)). Stage 2 has since been run ([`stage2_run_note.md`](stage2_run_note.md)). That note also holds a fixed-density comparison. It does not close Stage 3, which stays `not_run` until a separate directive. The v6 ion floor labels are coded for future runs only ([`v6_floor_labels_note.md`](v6_floor_labels_note.md)).
 
 ---
 
