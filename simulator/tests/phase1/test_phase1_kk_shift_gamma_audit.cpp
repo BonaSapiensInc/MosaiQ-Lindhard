@@ -14,13 +14,16 @@
 #include "physics/Constants.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -71,6 +74,53 @@ template<typename Error, typename F>
 void print(const KkDiagnosticRow& row)
 {
     std::cout << format_kk_diagnostic_row(row) << '\n';
+}
+
+/// The audit grid is frozen. The first block pins it. The second is a drift guard: if it
+/// fails, production has left the legacy settings and the ladder is a historical record.
+/// Do not fix such a failure by changing the frozen values.
+void legacy_grid_freeze()
+{
+    const KkGrid grid = kk_production_grid();
+    require(kk_legacy_half_nodes == 128 && kk_legacy_strip_factor == 7.0 &&
+                kk_legacy_cut_multiplier == 40.0 && kk_path_tau_threshold == 0.02,
+            "frozen legacy audit constants");
+    require(grid == KkGrid{std::sqrt(7.0 * mosaiq::constants::pi / 128.0), 128, 40.0, 0.0},
+            "audit grid is the frozen legacy grid");
+
+    require(mosaiq::constants::default_kk_sinc_nodes == 128 &&
+                mosaiq::constants::sinc_strip_factor == 7.0 &&
+                mosaiq::constants::singularity_excision_tau_threshold == 0.02,
+            "drift guard: production constants still equal the legacy grid");
+    std::vector<double> taus{0.0, 1.0e-3, 1.0e-2, std::nextafter(0.02, 0.0), 0.02, 0.05, 1.0};
+    for (const KkSpecies species :
+         {KkSpecies::ElectronMajority, KkSpecies::ElectronMinority, KkSpecies::IonFe}) {
+        for (const double kelvin : kk_ladder_temperatures_k) {
+            taus.push_back(tau_at(species, kelvin));
+        }
+    }
+    const auto same_bits = [](double a, double b) {
+        return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+    };
+    const double aligned = 4.0 * grid.step * grid.step;
+    bool same = true;
+    int compared = 0;
+    for (const auto& [q, omega] : {std::pair{0.5, 0.3}, {0.85, 0.15}, {0.5, -0.3}, {1.0, 0.0}}) {
+        for (const double gamma : {1.0, aligned, 0.7455}) {
+            for (const double tau : taus) {
+                const auto production = mosaiq::evaluate_lindhard(
+                    mosaiq::WaveVector<double>{q}, mosaiq::Frequency<double>{omega},
+                    mosaiq::ReducedTemperature<double>{tau},
+                    mosaiq::ReducedChemicalPotential<double>{gamma});
+                const auto frozen = evaluate_kk_on_rung(PrecisionRung::Fp64, q, omega, tau, gamma);
+                same = same && same_bits(frozen.re, production.real()) &&
+                       same_bits(frozen.im, production.imag());
+                ++compared;
+            }
+        }
+    }
+    std::cout << "legacy_freeze compared=" << compared << '\n';
+    require(same, "drift guard: frozen Fp64 rung equals production bit for bit");
 }
 
 void grid_shift()
@@ -263,6 +313,7 @@ void trend()
 int main()
 {
     std::cout << std::scientific << std::setprecision(10);
+    legacy_grid_freeze();
     grid_shift();
     gamma_nonpositive();
     trend();

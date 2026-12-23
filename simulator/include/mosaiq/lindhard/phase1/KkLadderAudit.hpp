@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Bona Sapiens, Inc. All rights reserved.
  *
  * Schema lindhard.phase1.kk_ladder.v1. Production evaluate_lindhard stays FP64.
+ * Every rung runs on the frozen legacy grid below, not on the production constants.
  * Auto-promote is forbidden. physics_sc_claimed remains false.
  * ========================================================================== */
 
@@ -20,6 +21,12 @@ namespace mosaiq::lindhard::phase1 {
 inline constexpr const char* kk_ladder_schema = "lindhard.phase1.kk_ladder.v1";
 inline constexpr double kk_ladder_temperatures_k[7] = {80.0, 40.0, 20.0, 10.0,
                                                        4.0,  1.0,  0.0};
+/// Frozen legacy audit grid: step sqrt(7 pi/128), |k| <= 128, cut 40 tau, path switch
+/// tau = 0.02. Recorded audit logs depend on these values. They equal the production
+/// settings at the freeze but are deliberately not read from them. Do not retune.
+inline constexpr long kk_legacy_half_nodes = 128;
+inline constexpr double kk_legacy_strip_factor = 7.0;
+inline constexpr double kk_legacy_cut_multiplier = 40.0;
 inline constexpr double kk_path_tau_threshold = 0.02;
 inline constexpr double kk_default_q_bar = 0.50;
 inline constexpr double kk_default_omega_bar = 0.30;
@@ -227,7 +234,7 @@ struct KkLadderLogLine {
     int underflow{0};
     int fallback_flag{0};
     int allow_promote{0};
-    int sinc_nodes{128};
+    int sinc_nodes{static_cast<int>(kk_legacy_half_nodes)};
     double eta_shield{0.0};
     int lindhard_jellium_dual_used{0};
     int physics_sc_claimed{0};

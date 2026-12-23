@@ -6,7 +6,7 @@
 #include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 
 #include "KkGridRung.hpp"
-#include "engine/Lindhard.hpp"
+#include "core/SincQuadrature.hpp"
 #include "engine/StructureFactor.hpp"
 #include "mosaiq/lindhard/phase1/FeJelliumState.hpp"
 #include "mosaiq/lindhard/phase1/Phase1Guards.hpp"
@@ -15,8 +15,11 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <limits>
+#include <numeric>
+#include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -26,11 +29,11 @@ namespace {
 
 std::atomic<long> kernel_evaluations{0};
 
-/// Node layout of a high-rung sum. The defaults are the production ladder grid.
+/// Node layout of a high-rung sum. The defaults are the frozen legacy ladder grid.
 struct HpNodes {
-    long half_nodes{static_cast<long>(mosaiq::constants::default_kk_sinc_nodes)};
+    long half_nodes{kk_legacy_half_nodes};
     double shift{0.0};
-    double cut_multiplier{40.0};
+    double cut_multiplier{kk_legacy_cut_multiplier};
 };
 
 template<typename Ops>
@@ -55,7 +58,7 @@ template<typename Real, typename Ops>
     }
     const Real abs_x = ops.abs(x);
     const Real singular = ops.to_fp64(x) > 0.0 ? x : ops.zero();
-    const Real cutoff = ops.mul(ops.from_fp64(40.0), tau);
+    const Real cutoff = ops.mul(ops.from_fp64(kk_legacy_cut_multiplier), tau);
     if (ops.cmp_abs(abs_x, cutoff) > 0) {
         ++cut_hits;
         return singular;
@@ -255,7 +258,9 @@ template<typename Ops>
     const auto omega = ops.from_fp64(omega_bar);
     const auto tau_r = ops.from_fp64(tau);
     const auto gamma_r = ops.from_fp64(gamma);
-    const auto h = ops.sqrt(ops.div(ops.mul(ops.from_fp64(7.0), ops.pi()), ops.from_fp64(128.0)));
+    const auto h = ops.sqrt(
+        ops.div(ops.mul(ops.from_fp64(kk_legacy_strip_factor), ops.pi()),
+                ops.from_fp64(static_cast<double>(kk_legacy_half_nodes))));
     const auto pi_over_h = ops.div(ops.pi(), h);
     const auto tol = ops.from_fp64(cpv_tol);
     const auto xi_n = branch_xi_hp(omega, q, -1.0, ops);
@@ -267,7 +272,7 @@ template<typename Ops>
         if (!(tau > 0.0)) {
             return singular;
         }
-        residual_nodes = 2 * (2 * static_cast<int>(mosaiq::constants::default_kk_sinc_nodes) + 1);
+        residual_nodes = 2 * (2 * static_cast<int>(kk_legacy_half_nodes) + 1);
         const auto residual_n = accumulate_residual_hp(
             xi_n, gamma_r, tau_r, h, pi_over_h, tol, HpNodes{}, ops, cut_hits);
         const auto residual_p = accumulate_residual_hp(
@@ -323,14 +328,77 @@ template<typename Ops>
     return ops.add(singular, ops.mul(ops.sub(sum_n, sum_p), ops.div(ops.pi(), four_q)));
 }
 
-/// Production evaluate_lindhard exposes no cut counter. Repeat its |x| > 40 tau
-/// predicate on the same binary64 grid, without touching the production path.
+/// Binary64 step of the frozen legacy grid.
+[[nodiscard]] double legacy_step() noexcept
+{
+    return std::sqrt(kk_legacy_strip_factor * mosaiq::constants::pi /
+                     static_cast<double>(kk_legacy_half_nodes));
+}
+
+/// tau ln(1+e^{-|x|/tau}) with the frozen cut.
+[[nodiscard]] double legacy_residual(double x, double tau) noexcept
+{
+    const double abs_x = std::abs(x);
+    if (!(tau > 0.0) || abs_x > kk_legacy_cut_multiplier * tau) {
+        return 0.0;
+    }
+    return tau * std::log1p(std::exp(-abs_x / tau));
+}
+
+[[nodiscard]] double legacy_fermi_log(double arg) noexcept
+{
+    return arg >= 0.0 ? arg + std::log1p(std::exp(-arg)) : std::log1p(std::exp(arg));
+}
+
+template<typename F>
+[[nodiscard]] double legacy_sum(double xi, double h, F f)
+{
+    const double pi_over_h = mosaiq::constants::pi / h;
+    const auto indices = std::views::iota(-kk_legacy_half_nodes, kk_legacy_half_nodes + 1);
+    return std::transform_reduce(
+        std::ranges::begin(indices), std::ranges::end(indices), 0.0, std::plus{}, [&](long k) {
+            const double kh = static_cast<double>(k) * h;
+            return f(kh) * mosaiq::cauchy_principal_value_kernel(xi - kh, pi_over_h);
+        });
+}
+
+/// Frozen binary64 copy of evaluate_lindhard on the legacy grid. Operation order follows
+/// production so that both agree bit for bit while production keeps the legacy settings.
+/// Phase1KkShiftGammaAudit checks that agreement.
+void legacy_fp64_chi(double q, double omega, double tau, double gamma, KkChi& chi)
+{
+    using mosaiq::constants::pi;
+    const double xi_n = ((omega / q) + -1.0 * q) / 2.0;
+    const double xi_p = ((omega / q) + 1.0 * q) / 2.0;
+    const double h = legacy_step();
+    if (tau < kk_path_tau_threshold) {
+        chi.re = mosaiq::analytic_stratonovich_re_contribution(xi_n, xi_p, gamma, q);
+        if (tau > 0.0) {
+            const auto f = [&](double kh) { return legacy_residual(gamma - kh * kh, tau); };
+            const double sum_n = legacy_sum(xi_n, h, f);
+            const double sum_p = legacy_sum(xi_p, h, f);
+            chi.re = chi.re + (sum_n - sum_p) * pi / (4.0 * q);
+        }
+    } else {
+        const auto f = [&](double kh) { return legacy_fermi_log((gamma - kh * kh) / tau); };
+        const double sum_n = legacy_sum(xi_n, h, f);
+        const double sum_p = legacy_sum(xi_p, h, f);
+        chi.re = (sum_n - sum_p) * (pi * tau) / (4.0 * q);
+    }
+    const auto soft = [&](double nu) {
+        const double x = gamma - nu * nu;
+        return (x > 0.0 ? x : 0.0) + legacy_residual(x, tau);
+    };
+    chi.im = -(pi / q) * (soft(xi_n) - soft(xi_p));
+}
+
+/// Count |x| > 40 tau cuts on the same frozen binary64 grid.
 void count_fp64_cuts(double q_bar, double omega_bar, double tau, double gamma, KkChi& chi)
 {
     if (!(tau > 0.0)) {
         return;
     }
-    const auto is_cut = [tau](double x) { return std::abs(x) > 40.0 * tau; };
+    const auto is_cut = [tau](double x) { return std::abs(x) > kk_legacy_cut_multiplier * tau; };
     const double nu_p = branch_xi(omega_bar, q_bar, 1.0);
     const double nu_n = branch_xi(omega_bar, q_bar, -1.0);
     chi.im_cut_hits = (is_cut(gamma - nu_n * nu_n) ? 1 : 0) +
@@ -338,9 +406,8 @@ void count_fp64_cuts(double q_bar, double omega_bar, double tau, double gamma, K
     if (tau >= kk_path_tau_threshold) {
         return;
     }
-    constexpr long half_nodes = static_cast<long>(mosaiq::constants::default_kk_sinc_nodes);
-    const double h = std::sqrt(mosaiq::constants::sinc_strip_factor *
-                               mosaiq::constants::pi / static_cast<double>(half_nodes));
+    constexpr long half_nodes = kk_legacy_half_nodes;
+    const double h = legacy_step();
     int cut = 0;
     for (long k = -half_nodes; k <= half_nodes; ++k) {
         const double kh = static_cast<double>(k) * h;
@@ -591,13 +658,7 @@ KkChi evaluate_kk_on_rung(PrecisionRung rung,
     KkChi chi;
     chi.rung_executed = rung;
     if (rung == PrecisionRung::Fp64) {
-        const auto value = mosaiq::evaluate_lindhard(
-            mosaiq::WaveVector<double>{q_bar},
-            mosaiq::Frequency<double>{omega_bar},
-            mosaiq::ReducedTemperature<double>{tau},
-            mosaiq::ReducedChemicalPotential<double>{gamma});
-        chi.re = value.real();
-        chi.im = value.imag();
+        legacy_fp64_chi(q_bar, omega_bar, tau, gamma, chi);
         chi.re256 = encode_binary64_to_fp256(chi.re);
         chi.im256 = encode_binary64_to_fp256(chi.im);
         chi.re_audit = downcast_fp256_to_fp64(chi.re256);

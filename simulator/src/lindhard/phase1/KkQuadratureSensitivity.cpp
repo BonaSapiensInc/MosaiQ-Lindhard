@@ -283,12 +283,13 @@ KkGammaUnityCheck evaluate_kk_gamma_unity(const KkSample& sample)
     return check;
 }
 
+/// The name is historical. This is the frozen legacy grid in KkLadderAudit.hpp. It does
+/// not follow later changes to the production constants.
 KkGrid kk_production_grid() noexcept
 {
-    constexpr long n = static_cast<long>(mosaiq::constants::default_kk_sinc_nodes);
-    return KkGrid{std::sqrt(mosaiq::constants::sinc_strip_factor * pi /
-                            static_cast<double>(n)),
-                  n, 40.0};
+    return KkGrid{std::sqrt(kk_legacy_strip_factor * pi /
+                            static_cast<double>(kk_legacy_half_nodes)),
+                  kk_legacy_half_nodes, kk_legacy_cut_multiplier};
 }
 
 KkGrid kk_refined_grid(long factor) noexcept
