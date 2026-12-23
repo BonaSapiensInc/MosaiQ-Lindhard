@@ -1,6 +1,6 @@
 # Q-μ sinc / FP audit — auxiliary project
 
-**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol, plan, and audit-only controls. **`T_min` sweeps unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
+**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol, plan, and audit-only controls. **Stage 1 executed; Stages 2–5 unexecuted.** No `T_min` established. `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
 **Parents:** [`../README.md`](../README.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md) · [`../q_mu_80_to_0k_audit_contract_spec.md`](../q_mu_80_to_0k_audit_contract_spec.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md) · [`../open_questions.md`](../open_questions.md)<br>
 **Track:** `Q-μ`<br>
 **Authored:** 2026-12-23<br>
@@ -20,6 +20,7 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 | [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md) | Audit-only fixed-density `γ(T)` solver, with solved values |
 | [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Audit-only variable grids on Fp128 / Fp256, with point checks |
 | [`row_gate_fields_note.md`](row_gate_fields_note.md) | Audit-only v4 baseline and shift-status fields, with point checks and open points |
+| [`stage1_run_note.md`](stage1_run_note.md) | Stage 1 audit run: results, gate outcomes, and per-species disposition |
 | [`tolerance_draft_v4.md`](tolerance_draft_v4.md) | **Current.** All limits in force, with the electron `γ=1` baseline comparison |
 | [`tolerance_draft_v3.md`](tolerance_draft_v3.md) | Historical record. Superseded by v4, which still relies on its rounding-floor and `T_min` floor rules |
 | [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | Historical record. Superseded by v3, then v4, which still relies on its explanations and definitions |
@@ -53,7 +54,7 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 |------|-------|
 | Branch / base anchor | `feat/lindhard-phase1-port` / `main` @ `ddcc132c37b9970d01c8409964bb3873f8cb06cd` |
 | Keldysh checkpoint / prior lock observation | `b6a6be91da0430a487e3dbe306dab7888469d7fe` / `eed78b8c7dbff9fe3dde6871ce2dd1790b7b24d6` |
-| Keldysh HEAD / dirty porcelain, re-observed | `29ee06b9defe08456171278702f29fb95522159e` / **46**. Earlier observed HEAD `5861f7e713d7f07bd645f721f92862c835d413e7`. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
+| Keldysh HEAD / dirty porcelain, re-observed | `3a81a913586009afe04276df4ea035ec97e53f46` / **46**. Earlier observed HEADs `29ee06b9defe08456171278702f29fb95522159e` and `5861f7e713d7f07bd645f721f92862c835d413e7`. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
 | Dual-Res seal | `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6`, `0o444`, `2026-11-18 23:03:58 KST`. Hash / stat only |
 | `dualres_reads` / `lindhard_jellium_dual_used` | `0` / `0` |
 | `physics_sc_claimed` / `allow_promote` | `false` / `0` |
@@ -63,11 +64,11 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and four tolerance drafts, of which v4 is current. No `T_min` sweep was run for it. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), and [`row_gate_fields_note.md`](row_gate_fields_note.md). Other numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and four tolerance drafts, of which v4 is current. Stage 1 was run once and is recorded in [`stage1_run_note.md`](stage1_run_note.md). No species passed every v4 gate. Stages 2–5 were not run. Tests of the audit code are recorded in [`grid_shift_gamma_audit_note.md`](grid_shift_gamma_audit_note.md), [`fixed_density_gamma_note.md`](fixed_density_gamma_note.md), [`variable_grid_rung_note.md`](variable_grid_rung_note.md), and [`row_gate_fields_note.md`](row_gate_fields_note.md). Other numbers quoted in this directory come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
-**Proposal.** Settle the open points in [`row_gate_fields_note.md`](row_gate_fields_note.md) §4 before Stage 1. Any `T_min` sweep needs its own directive.
+**Proposal.** Settle the trend and `fd_only` questions in [`stage1_run_note.md`](stage1_run_note.md) §8 before relying on later stages. Each further stage needs its own directive.
 
 ---
 

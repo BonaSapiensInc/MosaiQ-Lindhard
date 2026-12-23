@@ -1,6 +1,6 @@
 # Sinc-quadrature and FP-rung verification plan
 
-**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Unexecuted in this commit.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
+**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **other stages unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
 **Parents:** [`README.md`](README.md) · [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md)
 
 ---
@@ -111,7 +111,7 @@ Run all seven shifts at the coarsest and finest steps. `Δ` is the step of the g
 
 The narrower window is needed because a node near `40τ` survives the cut but has a weight of about `e⁻⁴⁰`. At `4τ` the residual is about 2.6% of its edge value. The factor 4 is chosen here, before any sweep. It is a plan criterion, not a v4 tolerance.
 
-Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows the near-edge count and `shift_status` are `"n/a"`. The spread and deviations are still logged, but how to judge them in Stage 1 is not settled ([`row_gate_fields_note.md`](row_gate_fields_note.md) §4).
+Both counts apply to the excised path at `τ>0` and `γ>0`. On `fd_only` rows the near-edge count and `shift_status` are `"n/a"`. The spread and deviations are still logged, and Stage 1 judged them with an audit-only secondary check ([`stage1_run_note.md`](stage1_run_note.md) §3.1). That check does not replace `shift_status` or support `T_min`.
 
 Smallest counts per edge over all seven shifts, at 80 K and `γ=1` (majority / minority). These are arithmetic on node positions, not sweep output:
 
@@ -191,11 +191,11 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The aligned-probe result in §4.4 is from the [controls note](grid_shift_gamma_audit_note.md). The tail factors in §4.2 and the node counts in §4.4 are arithmetic. The `4τ` window and the `shift_status` names are choices made in this plan. All five tolerances are set by v4.
+**Fact.** The Stage 1 part of this plan was run once, with electrons limited to 80 K. Results are in [`stage1_run_note.md`](stage1_run_note.md), not here. Recorded values quoted here are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The aligned-probe result in §4.4 is from the [controls note](grid_shift_gamma_audit_note.md). The tail factors in §4.2 and the node counts in §4.4 are arithmetic. The `4τ` window and the `shift_status` names are choices made in this plan. All five tolerances are set by v4.
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Settle the open points in [`row_gate_fields_note.md`](row_gate_fields_note.md) §4. Then run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Settle the questions in [`stage1_run_note.md`](stage1_run_note.md) §8 before the remaining stages.
 
 ---
 

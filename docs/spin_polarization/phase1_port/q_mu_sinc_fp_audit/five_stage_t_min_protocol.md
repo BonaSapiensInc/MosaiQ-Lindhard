@@ -1,6 +1,6 @@
 # Five-stage `T_min` audit protocol
 
-**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
+**Status:** Part of `Q_MU_SINC_FP_AUDIT_AUX`. **Stage 1 executed** ([run note](stage1_run_note.md)); **Stages 2–5 unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD.<br>
 **Parents:** [`README.md`](README.md) · [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md)
 
 ---
@@ -132,11 +132,11 @@ Stages run in order. A stage that ends `unresolved` or hits a stop blocks any la
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** The protocol is unexecuted. Recorded values come from the follow-up note. The temperatures in §2 are arithmetic on recorded `τ`, `h`, the `40τ` cut, and the `0.02` threshold.
+**Fact.** Only Stage 1 has been run, with electrons limited to 80 K. See [`stage1_run_note.md`](stage1_run_note.md). Recorded values quoted here come from the follow-up note. The temperatures in §2 are arithmetic on recorded `τ`, `h`, the `40τ` cut, and the `0.02` threshold.
 
 **Inference.** The electron floor probably lies well above the 80 K ladder top on the production grid, because a kept node needs roughly 1000 K and is still not sufficient for accuracy.
 
-**Proposal.** Once the prerequisites in plan §2 exist, start with Stage 1, whose grid-shift test decides whether later electron results can be trusted.
+**Proposal.** Before Stage 2, settle the questions in [`stage1_run_note.md`](stage1_run_note.md) §8.
 
 ---
 
