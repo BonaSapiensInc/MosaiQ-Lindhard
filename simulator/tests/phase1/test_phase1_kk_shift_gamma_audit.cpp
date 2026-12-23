@@ -59,6 +59,12 @@ template<typename Error, typename F>
         .real();
 }
 
+/// The former production value: the frozen legacy Fp64 rung.
+[[nodiscard]] double legacy_re(const KkSample& s)
+{
+    return evaluate_kk_on_rung(PrecisionRung::Fp64, s.q_bar, s.omega_bar, s.tau, s.gamma).re;
+}
+
 [[nodiscard]] double tau_at(KkSpecies species, double kelvin)
 {
     const double n = mosaiq::number_density_from_rs(hodge_bcc_fe_rs_seed);
@@ -76,9 +82,11 @@ void print(const KkDiagnosticRow& row)
     std::cout << format_kk_diagnostic_row(row) << '\n';
 }
 
-/// The audit grid is frozen. The first block pins it. The second is a drift guard: if it
-/// fails, production has left the legacy settings and the ladder is a historical record.
-/// Do not fix such a failure by changing the frozen values.
+/// The audit grid is frozen. The first block pins it. Production Re chi left this grid at
+/// tau > 0, so the ladder is a historical record. The rest checks that Im chi and the
+/// tau = 0 real part still agree bit for bit, that the frozen rung still equals the
+/// independently coded audit sums, and that production agrees with the reference.
+/// Do not fix a failure here by changing the frozen values.
 void legacy_grid_freeze()
 {
     const KkGrid grid = kk_production_grid();
@@ -91,7 +99,7 @@ void legacy_grid_freeze()
     require(mosaiq::constants::default_kk_sinc_nodes == 128 &&
                 mosaiq::constants::sinc_strip_factor == 7.0 &&
                 mosaiq::constants::singularity_excision_tau_threshold == 0.02,
-            "drift guard: production constants still equal the legacy grid");
+            "legacy constants keep their locked values");
     std::vector<double> taus{0.0, 1.0e-3, 1.0e-2, std::nextafter(0.02, 0.0), 0.02, 0.05, 1.0};
     for (const KkSpecies species :
          {KkSpecies::ElectronMajority, KkSpecies::ElectronMinority, KkSpecies::IonFe}) {
@@ -103,7 +111,11 @@ void legacy_grid_freeze()
         return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
     };
     const double aligned = 4.0 * grid.step * grid.step;
-    bool same = true;
+    bool same_im = true;
+    bool same_cold = true;
+    double worst_frozen = 0.0;
+    double worst_production = 0.0;
+    double worst_legacy = 0.0;
     int compared = 0;
     for (const auto& [q, omega] : {std::pair{0.5, 0.3}, {0.85, 0.15}, {0.5, -0.3}, {1.0, 0.0}}) {
         for (const double gamma : {1.0, aligned, 0.7455}) {
@@ -113,14 +125,35 @@ void legacy_grid_freeze()
                     mosaiq::ReducedTemperature<double>{tau},
                     mosaiq::ReducedChemicalPotential<double>{gamma});
                 const auto frozen = evaluate_kk_on_rung(PrecisionRung::Fp64, q, omega, tau, gamma);
-                same = same && same_bits(frozen.re, production.real()) &&
-                       same_bits(frozen.im, production.imag());
+                same_im = same_im && same_bits(frozen.im, production.imag());
+                KkSample s;
+                s.q_bar = q;
+                s.omega_bar = omega;
+                s.gamma = gamma;
+                s.tau = tau;
+                const double audit = tau < kk_path_tau_threshold ? kk_re_excised(s, grid)
+                                                                 : kk_re_fd_only(s, grid);
+                worst_frozen = std::max(worst_frozen, std::abs(frozen.re - audit));
+                if (tau == 0.0) {
+                    same_cold = same_cold && same_bits(frozen.re, production.real());
+                } else {
+                    const double reference = kk_re_reference(s);
+                    worst_production =
+                        std::max(worst_production, std::abs(production.real() - reference));
+                    worst_legacy = std::max(worst_legacy, std::abs(frozen.re - reference));
+                }
                 ++compared;
             }
         }
     }
-    std::cout << "legacy_freeze compared=" << compared << '\n';
-    require(same, "drift guard: frozen Fp64 rung equals production bit for bit");
+    std::cout << "legacy_freeze compared=" << compared << " frozen_vs_audit=" << worst_frozen
+              << " production_error=" << worst_production << " legacy_error=" << worst_legacy
+              << '\n';
+    require(same_im, "drift guard: Im chi equals the frozen rung bit for bit");
+    require(same_cold, "drift guard: Re chi at tau=0 equals the frozen rung bit for bit");
+    require(worst_frozen < 1.0e-13, "frozen Fp64 rung equals the audit sums");
+    require(worst_production < 1.0e-10, "production Re chi matches the reference at tau > 0");
+    require(worst_legacy > 1.0e-2, "frozen legacy rung keeps its recorded grid error");
 }
 
 void grid_shift()
@@ -129,8 +162,10 @@ void grid_shift()
     require(grid.grid_shift == 0.0 && KkGrid{}.grid_shift == 0.0, "grid_shift defaults to 0");
     KkSample ion;
     ion.tau = tau_at(KkSpecies::IonFe, 1.0);
-    require(std::abs(kk_re_fd_only(ion, grid) - production_re(ion)) < 1.0e-14,
-            "zero shift still reproduces production");
+    require(std::abs(kk_re_fd_only(ion, grid) - legacy_re(ion)) < 1.0e-14,
+            "zero shift still reproduces the frozen legacy rung");
+    require(std::abs(production_re(ion) - kk_re_reference(ion, 3)) < 1.0e-12,
+            "production matches the reference at ion 1 K");
     for (const double bad : {0.51, -0.51, std::numeric_limits<double>::quiet_NaN()}) {
         KkGrid g = grid;
         g.grid_shift = bad;

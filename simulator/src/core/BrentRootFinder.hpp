@@ -12,6 +12,7 @@
 
 #include "core/Concepts.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -104,7 +105,10 @@ template<ScalarPhysical T, BracketedRootFunction F>
         if (std::abs(d) > policy.tolerance) {
             b += d;
         } else {
-            b += (b > a ? policy.tolerance : -policy.tolerance);
+            // Minimum step goes into the bracket, toward a, and never past its middle.
+            // Stepping away from a leaves the root uncrossed and the bracket never closes.
+            const T min_step = std::min(policy.tolerance, std::abs(b - a) / T{2});
+            b += (b > a ? -min_step : min_step);
         }
 
         fb = f(b);

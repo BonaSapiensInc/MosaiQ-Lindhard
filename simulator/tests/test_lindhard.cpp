@@ -26,7 +26,29 @@ Frequency<> reference_omega{0.5};
 ReducedTemperature<> reference_tau{0.05};
 ReducedChemicalPotential<> reference_gamma{1.0};
 
-/// Verbatim legacy `get_KKrealLindhard` reference (mutable loop) for pipeline regression.
+/// Independent Re χ at τ > 0: thermal average of the closed T = 0 form over chemical
+/// potential, ∫ Re χ₀(μ) sech²((μ−γ)/2τ)/(4τ) dμ. It shares no quadrature with production.
+[[nodiscard]] double thermal_average_re(double q, double omega, double tau, double gamma)
+{
+    constexpr int intervals = 80000;
+    constexpr double extent = 40.0;
+    const double step = 2.0 * extent / intervals;
+    double sum = 0.0;
+    double weight_sum = 0.0;
+    for (int i = 0; i <= intervals; ++i) {
+        const double t = -extent + step * i;
+        const double sech = 1.0 / std::cosh(0.5 * t);
+        const double weight = 0.25 * sech * sech;
+        weight_sum += weight;
+        sum += weight * real_lindhard_kk(WaveVector<>{q},
+                                         Frequency<>{omega},
+                                         ReducedTemperature<>{0.0},
+                                         ReducedChemicalPotential<>{gamma + tau * t});
+    }
+    return sum / weight_sum;
+}
+
+/// Verbatim legacy `get_KKrealLindhard` loop (N = 128). Historical value, not a target.
 double reference_legacy_kk_real(double q, double omega, double tau, double gamma)
 {
     constexpr long half_nodes = static_cast<long>(constants::default_kk_sinc_nodes);
@@ -114,10 +136,17 @@ void test_kk_vs_gv_real_isomorphism()
     std::cout << "Re χ^L (GV direct, Phase 1) = " << real_gv << '\n';
     std::cout << "Re χ^L (legacy KK loop) = " << legacy_kk << '\n';
 
-    // Topological isomorphism: pure `<ranges>` pipeline must reproduce the legacy KK loop.
-    const double delta_kk = std::abs(real_kk - legacy_kk);
-    assert(delta_kk < 1.0e-6);
-    std::cout << "|Δ Re| (KK pipeline vs legacy KK) = " << delta_kk << '\n';
+    // Production must match an independent value. It used to be compared with the legacy
+    // loop, which is itself wrong here by about 0.028.
+    const double independent = thermal_average_re(
+        reference_q.raw(), reference_omega.raw(), reference_tau.raw(), reference_gamma.raw());
+    const double delta_kk = std::abs(real_kk - independent);
+    std::cout << "Re χ^L (thermal average of T=0) = " << independent << '\n';
+    std::cout << "|Δ Re| (KK pipeline vs thermal average) = " << delta_kk << '\n';
+    std::cout << "|Δ Re| (legacy KK vs thermal average) = " << std::abs(legacy_kk - independent)
+              << '\n';
+    assert(delta_kk < 1.0e-8);
+    assert(std::abs(legacy_kk - independent) > 1.0e-2);
 
     // Cross-route guardrail at the stable reference point (canonical KK vs grand-canonical GV).
     assert(real_kk < 0.0);
@@ -131,7 +160,7 @@ void test_kk_vs_gv_real_isomorphism()
 
 void test_singularity_excision_extreme_cold()
 {
-    // Below 100 K (and down to 0.01 K-class τ) the reverse-Dedekind excision must stay finite.
+    // Below 100 K (and down to 0.01 K-class τ) the real part must stay finite.
     const WaveVector<> q{1.0};
     const Frequency<> omega{0.5};
     const ReducedChemicalPotential<> gamma{1.0};

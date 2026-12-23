@@ -362,9 +362,9 @@ template<typename F>
         });
 }
 
-/// Frozen binary64 copy of evaluate_lindhard on the legacy grid. Operation order follows
-/// production so that both agree bit for bit while production keeps the legacy settings.
-/// Phase1KkShiftGammaAudit checks that agreement.
+/// Frozen binary64 copy of the former evaluate_lindhard on the legacy grid. Im chi and
+/// Re chi at tau = 0 still equal production bit for bit, which Phase1KkShiftGammaAudit
+/// checks. Re chi at tau > 0 is a historical record; production no longer computes it so.
 void legacy_fp64_chi(double q, double omega, double tau, double gamma, KkChi& chi)
 {
     using mosaiq::constants::pi;

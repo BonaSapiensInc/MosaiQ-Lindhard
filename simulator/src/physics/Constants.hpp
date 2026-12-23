@@ -44,12 +44,12 @@ inline constexpr double sinc_strip_factor = 7.0;
 /// Default GV grand-canonical sinc node count (legacy: `get_GVrealLindhard`, N = 256).
 inline constexpr std::size_t default_gv_sinc_nodes = 256;
 
-/// Default KK / plasma-dispersion sinc node count (legacy: `get_KKrealLindhard`, N = 128).
+/// Legacy KK sinc node count (`get_KKrealLindhard`, N = 128). Locked value, kept for legacy
+/// reference sums. `real_lindhard_kk` no longer reads it.
 inline constexpr std::size_t default_kk_sinc_nodes = 128;
 
-/// Below this reduced temperature, Kramers–Krönig Re χ^L uses reverse-Dedekind
-/// singularity excision (analytic Stratonovich step + smooth residual sinc).
-/// Above it, the legacy bit-reproducible softplus/log path is retained.
+/// Reduced temperature at which the legacy sinc Re χ^L changed formula. Kept as a legacy
+/// reference value. `real_lindhard_kk` uses one formula for all τ > 0 and does not read it.
 inline constexpr double singularity_excision_tau_threshold = 2.0e-2;
 
 /// (9 pi / 4)^(1/3) — legacy FermionComponent fermi wavevector prefactor.

@@ -13,11 +13,10 @@
 #include "core/SincQuadrature.hpp"
 #include "physics/Constants.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
-#include <numeric>
-#include <ranges>
 
 namespace mosaiq {
 
@@ -29,121 +28,178 @@ template<ScalarPhysical T>
     return ((omega.raw() / q.raw()) + sign * q.raw()) / T{2};
 }
 
+/// Thermal remainder kept where |γ − s²| <= 60 τ. Beyond that it is below e^{-60} τ.
+constexpr double remainder_extent = 60.0;
+
+/// Panel edges in |γ − s²|/τ (γ > 0) or s²/τ (γ <= 0).
+constexpr std::array<double, 6> remainder_breaks{1.5, 4.0, 9.0, 18.0, 36.0, remainder_extent};
+
+/// Closest spacing of two panel edges, relative to the integration range.
+constexpr double edge_separation = 1.0e-9;
+
+/// 12-point Gauss–Legendre rule on [-1, 1].
+constexpr std::array<double, 12> gauss_nodes{
+    0.9815606342467192507, 0.9041172563704748567, 0.7699026741943046870,
+    0.5873179542866174473, 0.3678314989981801938, 0.1252334085114689155,
+    -0.1252334085114689155, -0.3678314989981801938, -0.5873179542866174473,
+    -0.7699026741943046870, -0.9041172563704748567, -0.9815606342467192507,
+};
+constexpr std::array<double, 12> gauss_weights{
+    0.0471753363865118272, 0.1069393259953184310, 0.1600783285433462263,
+    0.2031674267230659217, 0.2334925365383548088, 0.2491470458134027850,
+    0.2491470458134027850, 0.2334925365383548088, 0.2031674267230659217,
+    0.1600783285433462263, 0.1069393259953184310, 0.0471753363865118272,
+};
+
+/// Fixed-capacity list, so that the kernel neither allocates nor throws.
+/// At most 24 temperature edges, 80 graded edges, and ξ.
 template<ScalarPhysical T>
-[[nodiscard]] T stable_fermi_log(T arg) noexcept
-{
-    if (arg >= T{0}) {
-        return arg + std::log1p(std::exp(-arg));
+struct EdgeList {
+    std::array<T, 128> value{};
+    std::size_t size{0};
+
+    void add(T s) noexcept
+    {
+        if (size < value.size()) {
+            value[size++] = s;
+        }
     }
-    return std::log1p(std::exp(arg));
+};
+
+/// P∫ (γ − s²)_+/(ξ − s) ds for |ξ| > 2√γ, as its series in √γ/ξ. The logarithmic closed
+/// form is the same function, but loses about ξ²/γ in relative accuracy to cancellation.
+template<ScalarPhysical T>
+[[nodiscard]] T far_step_hilbert(T xi, T gamma) noexcept
+{
+    const T ratio = std::sqrt(gamma) / xi;
+    T power = ratio;
+    T sum{0};
+    for (int n = 0; n < 30; ++n) {
+        const T odd = static_cast<T>(2 * n + 1);
+        sum += power / (odd * (odd + T{2}));
+        power *= ratio * ratio;
+    }
+    return T{4} * gamma * sum;
 }
 
+/// Step part of Re χ̃ at τ > 0. Uses the τ = 0 closed form unless ξ is far from the edges.
 template<ScalarPhysical T>
-[[nodiscard]] T fermi_log_kernel(T kh, ReducedChemicalPotential<T> gamma, ReducedTemperature<T> tau) noexcept
+[[nodiscard]] T step_contribution(T xi_n, T xi_p, T gamma, T q) noexcept
 {
-    const T arg = (gamma.raw() - kh * kh) / tau.raw();
-    return stable_fermi_log(arg);
+    const auto far = [&](T xi) { return gamma > T{0} && xi * xi > T{4} * gamma; };
+    if (!far(xi_n) && !far(xi_p)) {
+        return analytic_stratonovich_re_contribution(xi_n, xi_p, gamma, q);
+    }
+    const auto hilbert = [&](T xi) {
+        return far(xi) ? far_step_hilbert(xi, gamma) : stratonovich_step_hilbert_kernel(xi, gamma);
+    };
+    return (hilbert(xi_n) - hilbert(xi_p)) / (T{4} * q);
 }
 
-/// Legacy high-T path: Σ f(kh) K with f = ln(1+e^{(γ−s²)/τ}), then × πτ/(4q).
+/// P∫ R_τ(γ − s²)/(ξ − s) ds over [lo, hi], with R_τ = τ ln(1 + e^{-|γ − s²|/τ}).
+/// R_τ(ξ) is subtracted when ξ is inside, and its logarithm is added in closed form.
 template<ScalarPhysical T>
-[[nodiscard]] T accumulate_cauchy_principal_value(T xi,
-                                                   ReducedChemicalPotential<T> gamma,
-                                                   ReducedTemperature<T> tau,
-                                                   T h,
-                                                   T pi_over_h,
-                                                   long half_nodes) noexcept
+[[nodiscard]] T remainder_hilbert_part(T xi, T gamma, T tau, T lo, T hi,
+                                       const EdgeList<T>& kinks,
+                                       const EdgeList<T>& breaks) noexcept
 {
-    const auto indices = std::views::iota(-half_nodes, half_nodes + 1);
-    return std::transform_reduce(
-        std::ranges::begin(indices),
-        std::ranges::end(indices),
-        T{0},
-        std::plus{},
-        [&](long k) {
-            const T kh = static_cast<T>(k) * h;
-            const T f_kh = fermi_log_kernel(kh, gamma, tau);
-            return f_kh * cauchy_principal_value_kernel(xi - kh, pi_over_h);
-        });
+    const auto remainder = [&](T s) {
+        return tau * std::log1p(std::exp(-(std::abs(gamma - s * s) / tau)));
+    };
+
+    EdgeList<T> edges;
+    edges.add(lo);
+    edges.add(hi);
+    for (std::size_t i = 0; i < kinks.size; ++i) {
+        if (kinks.value[i] > lo && kinks.value[i] < hi) {
+            edges.add(kinks.value[i]);
+        }
+    }
+    const T separation = static_cast<T>(edge_separation) * (hi - lo);
+    for (std::size_t i = 0; i < breaks.size; ++i) {
+        const T s = breaks.value[i];
+        const auto begin = edges.value.begin();
+        if (s > lo && s < hi &&
+            std::all_of(begin, begin + static_cast<std::ptrdiff_t>(edges.size),
+                        [&](T other) { return std::abs(other - s) > separation; })) {
+            edges.add(s);
+        }
+    }
+    std::sort(edges.value.begin(),
+              edges.value.begin() + static_cast<std::ptrdiff_t>(edges.size));
+
+    const bool inside = xi > lo && xi < hi;
+    const T at_xi = inside ? remainder(xi) : T{0};
+    T sum = inside ? at_xi * std::log((xi - lo) / (hi - xi)) : T{0};
+    for (std::size_t i = 0; i + 1 < edges.size; ++i) {
+        const T mid = T{0.5} * (edges.value[i] + edges.value[i + 1]);
+        const T half = T{0.5} * (edges.value[i + 1] - edges.value[i]);
+        T panel{0};
+        for (std::size_t k = 0; k < gauss_nodes.size(); ++k) {
+            const T s = mid + half * static_cast<T>(gauss_nodes[k]);
+            if (s == xi) {
+                continue;  // The subtracted integrand is finite here. Avoid 0/0.
+            }
+            const T value = inside ? remainder(s) - at_xi : remainder(s);
+            panel += static_cast<T>(gauss_weights[k]) * value / (xi - s);
+        }
+        sum += panel * half;
+    }
+    return sum;
 }
 
-/// Smooth residual only: Σ R_τ(γ − kh²) K(ξ − kh), with R_τ the Stratonovich softplus remainder.
+/// P∫ R_τ(γ − s²)/(ξ − s) ds on panels that end at the Fermi edges s = ±√γ, where R_τ
+/// has a kink, and that shrink towards an edge as ξ approaches it.
 template<ScalarPhysical T>
-[[nodiscard]] T accumulate_smooth_residual_cpv(T xi,
-                                               ReducedChemicalPotential<T> gamma,
-                                               ReducedTemperature<T> tau,
-                                               T h,
-                                               T pi_over_h,
-                                               long half_nodes) noexcept
+[[nodiscard]] T remainder_hilbert(T xi, T gamma, T tau) noexcept
 {
-    const T gamma_raw = gamma.raw();
-    const T tau_raw = tau.raw();
-    const auto indices = std::views::iota(-half_nodes, half_nodes + 1);
-    return std::transform_reduce(
-        std::ranges::begin(indices),
-        std::ranges::end(indices),
-        T{0},
-        std::plus{},
-        [&](long k) {
-            const T kh = static_cast<T>(k) * h;
-            const T residual = softplus_smooth_residual(gamma_raw - kh * kh, tau_raw);
-            return residual * cauchy_principal_value_kernel(xi - kh, pi_over_h);
-        });
-}
-
-template<ScalarPhysical T>
-[[nodiscard]] T real_lindhard_kk_legacy(WaveVector<T> q,
-                                        Frequency<T> omega,
-                                        ReducedTemperature<T> tau,
-                                        ReducedChemicalPotential<T> gamma) noexcept
-{
-    const T q_raw = q.raw();
-    const T tau_raw = tau.raw();
-
-    constexpr long half_nodes = static_cast<long>(constants::default_kk_sinc_nodes);
-    const T h = std::sqrt(constants::sinc_strip_factor * constants::pi / static_cast<T>(half_nodes));
-    const T pi_over_h = constants::pi / h;
-
-    const T xi_n = branch_xi(omega, q, T{-1});
-    const T xi_p = branch_xi(omega, q, T{1});
-
-    const T cpv_n = accumulate_cauchy_principal_value(
-        xi_n, gamma, tau, h, pi_over_h, half_nodes);
-    const T cpv_p = accumulate_cauchy_principal_value(
-        xi_p, gamma, tau, h, pi_over_h, half_nodes);
-
-    return (cpv_n - cpv_p) * (constants::pi * tau_raw) / (T{4} * q_raw);
-}
-
-/// Reverse-Dedekind singularity excision: analytic Stratonovich step + smooth residual sinc.
-template<ScalarPhysical T>
-[[nodiscard]] T real_lindhard_kk_excised(WaveVector<T> q,
-                                         Frequency<T> omega,
-                                         ReducedTemperature<T> tau,
-                                         ReducedChemicalPotential<T> gamma) noexcept
-{
-    const T q_raw = q.raw();
-    const T gamma_raw = gamma.raw();
-
-    constexpr long half_nodes = static_cast<long>(constants::default_kk_sinc_nodes);
-    const T h = std::sqrt(constants::sinc_strip_factor * constants::pi / static_cast<T>(half_nodes));
-    const T pi_over_h = constants::pi / h;
-
-    const T xi_n = branch_xi(omega, q, T{-1});
-    const T xi_p = branch_xi(omega, q, T{1});
-
-    const T singular = analytic_stratonovich_re_contribution(xi_n, xi_p, gamma_raw, q_raw);
-
-    if (!(tau.raw() > T{0})) {
-        return singular;
+    EdgeList<T> kinks;
+    EdgeList<T> breaks;
+    const T extent = static_cast<T>(remainder_extent) * tau;
+    if (gamma > T{0}) {
+        const T edge = std::sqrt(gamma);
+        const T outer = std::sqrt(gamma + extent);
+        for (const T sign : {T{1}, T{-1}}) {
+            for (const double t : remainder_breaks) {
+                const T width = static_cast<T>(t) * tau;
+                breaks.add(sign * std::sqrt(gamma + width));
+                if (gamma - width > T{0}) {
+                    breaks.add(sign * std::sqrt(gamma - width));
+                }
+            }
+        }
+        for (const T kink : {edge, -edge}) {
+            kinks.add(kink);
+            for (T d = std::max(std::abs(xi - kink),
+                                static_cast<T>(edge_separation) * T{2} * outer);
+                 d < T{2} * outer; d *= T{3}) {
+                breaks.add(kink - d);
+                breaks.add(kink + d);
+            }
+        }
+        breaks.add(xi);
+        if (gamma - extent > T{0}) {
+            const T inner = std::sqrt(gamma - extent);
+            return remainder_hilbert_part(xi, gamma, tau, -outer, -inner, kinks, breaks) +
+                   remainder_hilbert_part(xi, gamma, tau, inner, outer, kinks, breaks);
+        }
+        kinks.add(T{0});
+        return remainder_hilbert_part(xi, gamma, tau, -outer, outer, kinks, breaks);
     }
 
-    const T residual_n = accumulate_smooth_residual_cpv(
-        xi_n, gamma, tau, h, pi_over_h, half_nodes);
-    const T residual_p = accumulate_smooth_residual_cpv(
-        xi_p, gamma, tau, h, pi_over_h, half_nodes);
-
-    return singular + (residual_n - residual_p) * constants::pi / (T{4} * q_raw);
+    // No Fermi edge. R_τ is the whole softplus and peaks at s = 0.
+    if (gamma + extent <= T{0}) {
+        return T{0};
+    }
+    const T outer = std::sqrt(gamma + extent);
+    kinks.add(T{0});
+    for (const double t : remainder_breaks) {
+        const T s = std::sqrt(static_cast<T>(t) * tau);
+        breaks.add(s);
+        breaks.add(-s);
+    }
+    breaks.add(xi);
+    return remainder_hilbert_part(xi, gamma, tau, -outer, outer, kinks, breaks);
 }
 
 }  // namespace
@@ -174,10 +230,16 @@ T real_lindhard_kk(WaveVector<T> q,
                    ReducedTemperature<T> tau,
                    ReducedChemicalPotential<T> gamma)
 {
-    if (tau.raw() < static_cast<T>(constants::singularity_excision_tau_threshold)) {
-        return real_lindhard_kk_excised(q, omega, tau, gamma);
+    const T q_raw = q.raw();
+    const T xi_n = branch_xi(omega, q, T{-1});
+    const T xi_p = branch_xi(omega, q, T{1});
+    if (tau.raw() <= T{0}) {
+        return analytic_stratonovich_re_contribution(xi_n, xi_p, gamma.raw(), q_raw);
     }
-    return real_lindhard_kk_legacy(q, omega, tau, gamma);
+    return step_contribution(xi_n, xi_p, gamma.raw(), q_raw) +
+           (remainder_hilbert(xi_n, gamma.raw(), tau.raw()) -
+            remainder_hilbert(xi_p, gamma.raw(), tau.raw())) /
+               (T{4} * q_raw);
 }
 
 template<ScalarPhysical T>

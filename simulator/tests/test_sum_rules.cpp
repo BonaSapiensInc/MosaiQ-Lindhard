@@ -18,6 +18,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
@@ -45,7 +46,7 @@ inline constexpr double omega_bar_min = 0.01;
 inline constexpr double omega_bar_max = 30.0;
 inline constexpr double omega_bar_step = 0.002;
 
-inline constexpr double tolerance_f_sum = 0.12;
+inline constexpr double tolerance_f_sum = 1.0e-9;
 inline constexpr double tolerance_perfect_screening = 0.20;
 inline constexpr double tolerance_compressibility = 0.06;
 inline constexpr double tolerance_conductivity_noninteracting = 1.0e-10;
@@ -341,6 +342,32 @@ void test_lindhard_f_sum_moment(const PlasmaState& plasma)
               << " (constant across q̄ at r_s = " << rs << ")\n\n";
 }
 
+/// f-sum rule: ∫ ω̄ Im[χ/(1−vχ)] dω̄ over ω̄ > 0 does not depend on v when χ is causal. The
+/// Kramers–Krönig partner of Re χ is Im χ/4 in this code's units, so that pair is used.
+/// At q̄ = 2 the response has no undamped pole, which a frequency grid would miss.
+[[nodiscard]] SumRuleCheck coupling_invariant_f_sum(const PlasmaState& plasma) noexcept
+{
+    const double v = coulomb_potentials_rational(q_bar_f_sum).v_ee;
+    constexpr double step = 0.002;
+    double free_moment = 0.0;
+    double screened_moment = 0.0;
+    for (int i = 1; i <= 20000; ++i) {
+        const double omega_bar = step * i;
+        const LindhardResult<> chi_e = evaluate_lindhard(
+            WaveVector<>{q_bar_f_sum},
+            Frequency<>{omega_bar},
+            plasma.tau_e,
+            plasma.gamma_e);
+        const std::complex<double> chi{chi_e.real(), 0.25 * chi_e.imag()};
+        free_moment -= omega_bar * chi.imag() * step;
+        screened_moment -= omega_bar * (chi / (1.0 - v * chi)).imag() * step;
+    }
+    return make_check("f-sum rule (67a): electron moment with Coulomb coupling vs without",
+                      screened_moment,
+                      free_moment,
+                      tolerance_f_sum);
+}
+
 void test_bose_einstein_high_frequency_limit()
 {
     constexpr double tau = 0.05;
@@ -394,11 +421,7 @@ void test_dynamic_structure_factor_sum_rules()
     const IntegratedMoments moments_free =
         integrate_structure_factor_moments(q_bar_conductivity, noninteracting);
 
-    const SumRuleCheck f_sum = make_check(
-        "f-sum rule (67a): integral omega * S_ee domega",
-        moments_f.f_sum,
-        rhs_f_sum,
-        tolerance_f_sum);
+    const SumRuleCheck f_sum = coupling_invariant_f_sum(plasma);
 
     const SumRuleCheck perfect = make_check(
         "perfect screening (67b): integral (S_ee / omega) domega  [moderate q]",
@@ -437,6 +460,12 @@ void test_dynamic_structure_factor_sum_rules()
     std::cout << "conductivity (67c) absolute at q_bar = " << q_bar_f_sum
               << "  LHS = " << moments_f.conductivity << "  RHS = " << rhs_conductivity
               << "  (screening raises |epsilon|^2 above unity; see factorization check)\n\n";
+
+    // Not asserted. This compares unlike normalizations: the same integral without coupling
+    // is moments_free.f_sum, and Im χ here is four times the causal partner of Re χ.
+    std::cout << "f-sum (67a) absolute at q_bar = " << q_bar_f_sum << "  LHS = " << moments_f.f_sum
+              << "  RHS = " << rhs_f_sum << "  uncoupled LHS = " << moments_free.f_sum
+              << "  (diagnostic only)\n\n";
 
     test_lindhard_f_sum_moment(plasma);
 

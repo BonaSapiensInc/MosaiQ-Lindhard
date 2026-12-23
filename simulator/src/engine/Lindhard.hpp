@@ -21,9 +21,10 @@ template<ScalarPhysical T = double>
                                    ReducedTemperature<T> tau,
                                    ReducedChemicalPotential<T> gamma);
 
-/// Canonical real part via Kramers–Krönig / Hilbert sinc-quadrature (legacy `get_KKrealLindhard`).
-/// For τ < singularity_excision_tau_threshold, uses reverse-Dedekind singularity excision:
-/// analytic Stratonovich step Hilbert transform + smooth softplus residual only in the sinc sum.
+/// Canonical real part via the Kramers–Krönig / Hilbert transform. For every τ > 0 the Fermi
+/// step is integrated in closed form and the thermal remainder by Gauss-Legendre panels that
+/// follow the Fermi edges and ξ. τ = 0 is the closed form alone. The N = 128 sinc sum used
+/// before this survives only as the frozen audit grid in phase1/KkLadderAudit.
 template<ScalarPhysical T = double>
 [[nodiscard]] T real_lindhard_kk(WaveVector<T> q,
                                  Frequency<T> omega,

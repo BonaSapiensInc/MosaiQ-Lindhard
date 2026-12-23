@@ -2,8 +2,9 @@
  * MOSAIQ-LINDHARD ENGINE — Phase 1 KK quadrature / cutoff sensitivity
  * Copyright (c) 2026 Bona Sapiens, Inc. All rights reserved.
  *
- * Diagnostics for Re chi: binary64, or binary128 / binary256 on request. Audit only. Production evaluate_lindhard keeps
- * N=128 and the 40 tau cut; nothing here feeds it.
+ * Diagnostics for Re chi: binary64, or binary128 / binary256 on request. Audit only; nothing
+ * here feeds evaluate_lindhard. The sinc sums describe the frozen legacy grid (N=128, 40 tau
+ * cut), which production Re chi no longer uses at tau > 0.
  * ========================================================================== */
 
 #pragma once
@@ -100,7 +101,7 @@ struct KkGammaUnityCheck {
 
 /// Sinc grid: nodes (k+grid_shift)*step for |k| <= half_nodes, residual cut at
 /// cut_multiplier*tau. grid_shift is a fraction of one step in [-0.5, 0.5]. It is
-/// audit only; the production grid is always unshifted.
+/// audit only; the legacy grid is always unshifted.
 struct KkGrid {
     double step{0.0};
     long half_nodes{0};
@@ -110,10 +111,10 @@ struct KkGrid {
     friend bool operator==(const KkGrid&, const KkGrid&) = default;
 };
 
-/// Production grid: N=128, step=sqrt(7 pi / N), cut 40 tau.
+/// Frozen legacy grid: N=128, step=sqrt(7 pi / N), cut 40 tau. The name is historical.
 [[nodiscard]] KkGrid kk_production_grid() noexcept;
 
-/// Same extent as the production grid with step divided by factor.
+/// Same extent as the legacy grid with step divided by factor.
 [[nodiscard]] KkGrid kk_refined_grid(long factor) noexcept;
 
 /// Full-kernel sinc sum (path tag fd_only). Requires tau > 0.

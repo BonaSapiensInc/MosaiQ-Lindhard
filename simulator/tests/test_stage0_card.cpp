@@ -187,8 +187,8 @@ int main()
     require(std::abs(im_engine / im_manuscript + 4.0) < 1.0e-12,
             "production Im / manuscript Im = -4");
 
-    // Finite-τ frequency Hilbert of production Im, and legacy ξ-sum versus
-    // an independent principal-value integral of L.
+    // Finite-τ frequency Hilbert of production Im, then production Re and the historical
+    // N=128 ξ-sum versus an independent principal-value integral of L.
     constexpr double tau_legacy = 0.05;
     const auto im_warm = [=](double w) {
         return imaginary_lindhard(WaveVector<>{1.0},
@@ -197,14 +197,17 @@ int main()
                                   ReducedChemicalPotential<>{1.0});
     };
     const double h_im_warm = manuscript_hilbert(im_warm, 0.0, 20.0, 400000);
-    const double re_legacy_q1 = real_lindhard_kk(
+    const double re_warm_q1 = real_lindhard_kk(
         WaveVector<>{1.0}, Frequency<>{0.0}, ReducedTemperature<>{tau_legacy},
         ReducedChemicalPotential<>{1.0});
     std::cout << "tau=0.05 q=1 w=0  H[Im] = " << h_im_warm
-              << "  legacy Re = " << re_legacy_q1
+              << "  production Re = " << re_warm_q1
               << "  H[Im]/4 = " << (h_im_warm / 4.0)
-              << "  delta(H/4 - legacy) = " << (h_im_warm / 4.0 - re_legacy_q1)
+              << "  delta(H/4 - production) = " << (h_im_warm / 4.0 - re_warm_q1)
               << '\n';
+
+    require(std::abs(h_im_warm / 4.0 - re_warm_q1) < 1.0e-10,
+            "production Re at tau=0.05 is H[production Im]/4");
 
     const auto log_l = [=](double s) { return fermi_log(s, 1.0, tau_legacy); };
     const double xi_small = 0.5 * 0.02;
@@ -241,18 +244,24 @@ int main()
             log_l, xi_small, h_resolved, nodes_resolved);
         return (sm - sp) * (kPi * tau_legacy) / (4.0 * 0.02);
     }();
-    const double legacy_small = real_lindhard_kk(
+    const double production_small = real_lindhard_kk(
         WaveVector<>{0.02}, Frequency<>{0.0}, ReducedTemperature<>{tau_legacy},
         ReducedChemicalPotential<>{1.0});
     const double cold_small_q = cold_re(0.02, 0.0, 1.0);
-    std::cout << "tau=0.05 q=0.02 w=0 legacy Re = " << legacy_small << '\n';
+    // The former production value is the N=128 sum of L. It stays here as a recorded value.
+    const double legacy_small = sinc_re_small;
+    const double pv_fine =
+        (kPi * tau_legacy) / (4.0 * 0.02) * (h_minus_fine - h_plus_fine);
+    std::cout << "tau=0.05 q=0.02 w=0 production Re = " << production_small
+              << "  legacy N=128 Re = " << legacy_small << '\n';
     std::cout << "independent (πτ)/(4q) (H[L]-) = " << manuscript_re_small
               << "  fine-grid = " << manuscript_re_fine
               << "  delta(legacy - independent) = "
               << (legacy_small - manuscript_re_small) << '\n';
-    std::cout << "sinc_hilbert(L) rebuilt Re N=128 = " << sinc_re_small
-              << "  delta(legacy - sinc rebuild) = "
-              << (legacy_small - sinc_re_small) << '\n';
+    std::cout << "delta(production + independent) = "
+              << (production_small + pv_fine)
+              << "  delta(production - legacy) = " << (production_small - legacy_small)
+              << '\n';
     std::cout << "sinc_hilbert(L) rebuilt Re N=1024 = " << sinc_re_1024
               << "  N=4096 = " << sinc_re_4096 << '\n';
     std::cout << "H[L](xi+) = " << h_plus
@@ -290,8 +299,13 @@ int main()
             "that legacy sum is not the cold -1");
     require(std::abs(manuscript_re_fine - manuscript_re_small) < 1.0e-4,
             "independent PV of L is stable under grid refinement");
-    require(std::abs(legacy_small - sinc_re_small) < 1.0e-12,
-            "legacy Re is the N=128 sinc sum of L, not a separate integral");
+    require(std::abs(production_small + pv_fine) < 1.0e-8,
+            "production Re is minus the independent PV of L");
+    require(std::abs(production_small - legacy_small) > 1.0e-2,
+            "production Re is no longer the N=128 sinc sum of L");
+    require(std::abs(production_small - cold_small_q) > 1.0e-4 &&
+                std::abs(production_small - cold_small_q) < 2.0e-3,
+            "production thermal shift at tau=0.05, q=0.02 is about 1.04e-3");
     require(std::abs(legacy_small - manuscript_re_small) > 1.0,
             "legacy Re is not the independent (πτ)/(4q) Delta H[L]");
     require(std::abs(sinc_re_resolved + manuscript_re_small) < 5.0e-3,
@@ -314,7 +328,7 @@ int main()
     require(std::abs(cold_re(1.0e-4, 0.0, 1.0) + 1.0) < 1.0e-6,
             "gamma=1, q=1e-4 cold Re is -1");
 
-    // GV real part versus cold and legacy real parts. |Re|<10 is not this check.
+    // GV real part versus cold and warm production real parts. |Re|<10 is not this check.
     SincQuadrature<> gv;
     const auto gv_at = [&](double q, double omega, double tau, double gamma) {
         return gv.evaluate_gv_real_lindhard(GvLindhardSincArgs<>{
@@ -324,25 +338,25 @@ int main()
             ReducedChemicalPotential<>{gamma},
         });
     };
-    const double gv_legacy = gv_at(1.0, 0.5, 0.05, 1.0);
-    const double kk_legacy = real_lindhard_kk(
+    const double gv_warm = gv_at(1.0, 0.5, 0.05, 1.0);
+    const double kk_warm = real_lindhard_kk(
         WaveVector<>{1.0}, Frequency<>{0.5}, ReducedTemperature<>{0.05},
         ReducedChemicalPotential<>{1.0});
     const double gv_cold = gv_at(1.0, 0.5, 1.0e-4, 1.0);
     const double kk_cold = real_lindhard_kk(
         WaveVector<>{1.0}, Frequency<>{0.5}, ReducedTemperature<>{1.0e-4},
         ReducedChemicalPotential<>{1.0});
-    std::cout << "GV Re tau=0.05 w=0.5 = " << gv_legacy
-              << "  legacy KK = " << kk_legacy
-              << "  delta = " << (gv_legacy - kk_legacy) << '\n';
+    std::cout << "GV Re tau=0.05 w=0.5 = " << gv_warm
+              << "  production KK = " << kk_warm
+              << "  delta = " << (gv_warm - kk_warm) << '\n';
     std::cout << "GV Re tau=1e-4 w=0.5 = " << gv_cold
               << "  cold KK = " << kk_cold
               << "  delta = " << (gv_cold - kk_cold) << '\n';
-    require(std::isfinite(gv_legacy) && std::isfinite(kk_legacy),
-            "GV and legacy KK are finite at tau=0.05");
-    require(std::abs(gv_legacy - kk_legacy) > 1.0e-3,
-            "GV Re and legacy KK differ by more than 1e-3 at the reference point");
-    require(std::abs(gv_legacy) < 10.0 && gv_legacy < 0.0 && kk_legacy < 0.0,
+    require(std::isfinite(gv_warm) && std::isfinite(kk_warm),
+            "GV and production KK are finite at tau=0.05");
+    require(std::abs(gv_warm - kk_warm) > 1.0e-3,
+            "GV Re and production KK differ by more than 1e-3 at the reference point");
+    require(std::abs(gv_warm) < 10.0 && gv_warm < 0.0 && kk_warm < 0.0,
             "both negative and |GV|<10 does not imply equality");
 
     std::cout << "Stage 0 card numerical gates passed.\n";

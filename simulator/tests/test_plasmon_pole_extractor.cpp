@@ -117,6 +117,14 @@ void test_brent_on_known_root()
     assert(root.has_value());
     assert(std::abs(*root - 1.25) < 1.0e-10);
     std::cout << "Brent verified on linear function: root=" << *root << '\n';
+
+    // The iterate reaches the root to within the tolerance while the far end of the bracket
+    // stays put. A minimum step away from that end never closes the bracket.
+    const auto steep = [](double x) noexcept { return 20.0 * std::atan(9.0 * (1.0 - x)); };
+    const auto closed = brent_root(steep, 0.8, 1.5);
+    assert(closed.has_value());
+    assert(std::abs(*closed - 1.0) < 1.0e-11);
+    std::cout << "Brent closes a one-sided bracket: root=" << *closed << '\n';
 }
 
 void test_plasmon_extraction()

@@ -22,8 +22,8 @@ inline constexpr const char* kk_ladder_schema = "lindhard.phase1.kk_ladder.v1";
 inline constexpr double kk_ladder_temperatures_k[7] = {80.0, 40.0, 20.0, 10.0,
                                                        4.0,  1.0,  0.0};
 /// Frozen legacy audit grid: step sqrt(7 pi/128), |k| <= 128, cut 40 tau, path switch
-/// tau = 0.02. Recorded audit logs depend on these values. They equal the production
-/// settings at the freeze but are deliberately not read from them. Do not retune.
+/// tau = 0.02. Recorded audit logs depend on these values. They equaled the production
+/// settings at the freeze. Production Re chi has since left this grid. Do not retune.
 inline constexpr long kk_legacy_half_nodes = 128;
 inline constexpr double kk_legacy_strip_factor = 7.0;
 inline constexpr double kk_legacy_cut_multiplier = 40.0;

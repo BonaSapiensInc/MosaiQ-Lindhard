@@ -22,6 +22,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -40,6 +41,7 @@ inline constexpr double tau_warm = 1.0e-2;
 
 inline constexpr double tolerance_im_t0_limit = 5.0e-4;
 inline constexpr double tolerance_re_tau_convergence = 1.0e-4;
+inline constexpr double tolerance_re_independent = 1.0e-8;
 inline constexpr double tolerance_appendix_re = 2.0;
 inline constexpr double tolerance_appendix_im = 4.0;
 
@@ -118,6 +120,28 @@ inline constexpr const char* output_filename = "output_t0_limit.dat";
     return std::filesystem::path{".."} / relative;
 }
 
+/// Independent Re χ at τ > 0: thermal average of the closed T = 0 form over chemical
+/// potential, ∫ Re χ₀(μ) sech²((μ−γ)/2τ)/(4τ) dμ. It shares no quadrature with production.
+[[nodiscard]] double thermal_average_re(double q, double omega, double tau, double gamma)
+{
+    constexpr int intervals = 80000;
+    constexpr double extent = 40.0;
+    const double step = 2.0 * extent / intervals;
+    double sum = 0.0;
+    double weight_sum = 0.0;
+    for (int i = 0; i <= intervals; ++i) {
+        const double t = -extent + step * i;
+        const double sech = 1.0 / std::cosh(0.5 * t);
+        const double weight = 0.25 * sech * sech;
+        weight_sum += weight;
+        sum += weight * real_lindhard_kk(WaveVector<>{q},
+                                         Frequency<>{omega},
+                                         ReducedTemperature<>{0.0},
+                                         ReducedChemicalPotential<>{gamma + tau * t});
+    }
+    return sum / weight_sum;
+}
+
 void write_trajectory(double tau_value,
                       const std::filesystem::path& output_path) noexcept
 {
@@ -177,6 +201,9 @@ void test_t0_limit_convergence()
 
     double max_im_vs_eq784_t0 = 0.0;
     double max_appendix_re_error = 0.0;
+    double max_re_independent_error = 0.0;
+    double max_re_warm_shift = 0.0;
+    double max_re_cold_shift = 0.0;
     double max_appendix_im_error = 0.0;
 
     const ReducedTemperature<> tau_cold_wrapped{tau_cold};
@@ -211,8 +238,21 @@ void test_t0_limit_convergence()
             Frequency<>{omega_bar},
             tau_cold_wrapped,
             gamma);
-        const double tau_convergence = std::abs(re_colder - re_warm);
-        assert(tau_convergence <= tolerance_re_tau_convergence);
+        const double re_zero = real_lindhard_kk(
+            WaveVector<>{q_bar},
+            Frequency<>{omega_bar},
+            ReducedTemperature<>{0.0},
+            gamma);
+        // The limit is tested against T = 0 itself. The real shift at tau_warm is up to
+        // 9.3e-4, so |Re(tau_cold) - Re(tau_warm)| <= 1e-4 held only for a sum that missed it.
+        assert(std::abs(re_colder - re_zero) <= tolerance_re_tau_convergence);
+        max_re_cold_shift = std::max(max_re_cold_shift, std::abs(re_colder - re_zero));
+        max_re_warm_shift = std::max(max_re_warm_shift, std::abs(re_warm - re_zero));
+        for (const auto& [tau, value] : {std::pair{tau_warm, re_warm}, {tau_cold, re_colder}}) {
+            max_re_independent_error =
+                std::max(max_re_independent_error,
+                         std::abs(value - thermal_average_re(q_bar, omega_bar, tau, gamma_t0)));
+        }
     }
 
     std::cout << "=== MosaiQ-Lindhard T=0 limit validation (Appendix D) ===\n";
@@ -221,8 +261,13 @@ void test_t0_limit_convergence()
     std::cout << "max |Im_engine - Im_{tau->0, Eq. (784)}| = " << max_im_vs_eq784_t0 << '\n';
     std::cout << "max |Re_engine - Re_AppendixD| = " << max_appendix_re_error << '\n';
     std::cout << "max |Im_engine - Im_AppendixD| = " << max_appendix_im_error << '\n';
+    std::cout << "max |Re - thermal average of T=0| = " << max_re_independent_error << '\n';
+    std::cout << "max |Re(tau) - Re(0)|: tau_warm = " << max_re_warm_shift
+              << "  tau_cold = " << max_re_cold_shift << '\n';
     std::cout << "Wrote " << output_path << '\n';
 
+    assert(max_re_independent_error <= tolerance_re_independent);
+    assert(max_re_warm_shift > 5.0e-4);
     assert(max_im_vs_eq784_t0 <= tolerance_im_t0_limit);
     assert(max_appendix_re_error <= tolerance_appendix_re);
     assert(max_appendix_im_error <= tolerance_appendix_im);
