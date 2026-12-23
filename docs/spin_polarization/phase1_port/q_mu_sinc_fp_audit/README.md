@@ -1,0 +1,76 @@
+# Q-μ sinc / FP audit — auxiliary project
+
+**Status:** `Q_MU_SINC_FP_AUDIT_AUX`. Protocol and plan only. **Unexecuted.** `claim: plausibility_only`. `physics_sc_claimed=false`. `allow_promote=0`. Q-μ remains HOLD. Not PHYSICS / SC.<br>
+**Parents:** [`../README.md`](../README.md) · [`../q_mu_80_to_0k_audit_followup_note.md`](../q_mu_80_to_0k_audit_followup_note.md) · [`../q_mu_80_to_0k_audit_contract_spec.md`](../q_mu_80_to_0k_audit_contract_spec.md) · [`../kk_precision_ladder.md`](../kk_precision_ladder.md) · [`../open_questions.md`](../open_questions.md)<br>
+**Track:** `Q-μ`<br>
+**Authored:** 2026-12-23<br>
+**Baseline HEAD (parent / pre-commit):** `c62582ed42b43cc8ac1d7d498ed9568dd70d8952`
+
+---
+
+## 1. Scope
+
+The auxiliary project asks one question: **down to what temperature, for each species, is the production `Re χ` quadrature accurate enough to use as audit evidence?** That floor is called `T_min`. It is a numerical accuracy limit, not a physical temperature scale.
+
+| File | Content |
+|------|---------|
+| [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) | Definition of `T_min` and the five audit stages |
+| [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) | Parameters, sweeps, prerequisites, stop table, and report fields |
+
+It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md):
+
+- The ion 1 K → 0 K reversal appears in a grid-independent reference at fixed `γ=1`.
+- Production `Re χ` jumps by `8.5e-3` at the `τ=0.02` formula switch.
+- No electron thermal residual node survives at `γ=1` on the ladder.
+- Where electron nodes do survive, the thermal shift can be wrong by orders of magnitude.
+
+---
+
+## 2. Separation
+
+| Boundary | Rule |
+|----------|------|
+| Production kernel | `evaluate_lindhard`, its `N=128` grid, its `40τ` cut, and its `τ=0.02` switch stay as they are. Audit results do not feed them |
+| Q-μ HOLD | Neither this project nor a completed run of it lifts HOLD. That needs a later explicit declaration |
+| Neighboring gates | Q-N1, Q-WT1, Q-EP1, AUTH-K4, AUTH-K5, and AUTH-K7 stay OPEN. AUTH-K3 and T3 are not lifted |
+| Build | `MOSAIQ_LINDHARD_BUILD_PHASE1=OFF` by default. Any later run uses a build directory outside the repository |
+| Masses | Production `1836.15267343` stays separate from Fe `55.845 × 1836.15267343` |
+| Execution | A run needs its own directive. Several stages also need source changes first (plan §2) |
+
+---
+
+## 3. Anchors and guards
+
+| Item | Value |
+|------|-------|
+| Branch / base anchor | `feat/lindhard-phase1-port` / `main` @ `ddcc132c37b9970d01c8409964bb3873f8cb06cd` |
+| Keldysh checkpoint / prior lock observation | `b6a6be91da0430a487e3dbe306dab7888469d7fe` / `eed78b8c7dbff9fe3dde6871ce2dd1790b7b24d6` |
+| Keldysh HEAD / dirty porcelain, re-observed | `5861f7e713d7f07bd645f721f92862c835d413e7` / **46**. Prior lock observation **49**. Untracked `artifacts/22_38_d5_live_work/` present. Read-only |
+| Dual-Res seal | `a72071c77eb5db08979924a9deccd2edf268c39de1f38ffc3ed270afc6a8f3b6`, `0o444`, `2026-11-18 23:03:58 KST`. Hash / stat only |
+| `dualres_reads` / `lindhard_jellium_dual_used` | `0` / `0` |
+| `physics_sc_claimed` / `allow_promote` | `false` / `0` |
+| `direct_cmake_header_linking` / `keldysh_src_injection` / `dual_res_equivalence_claim` | `forbidden` / `forbidden` / `forbidden` |
+
+---
+
+## 4. Fact / Inference / Proposal
+
+**Fact.** This directory holds a protocol and a plan. No build, test, or sweep was run for it. Numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+
+**Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
+
+**Proposal.** Set the tolerances in plan §3, then authorize the prerequisite source changes and the run under separate directives.
+
+---
+
+## 5. Non-claims
+
+- Not PHYSICS PASS / SC / Parquet SC / Transfer land.
+- No `T_min` value is established here.
+- Does not lift Q-μ HOLD or resolve the `mono_hold=0` exception.
+- Does not close Q-N1, Q-WT1, or Q-EP1, or AUTH-K4, AUTH-K5, or AUTH-K7. Does not lift AUTH-K3 or T3.
+- Does not change production quadrature or promote binary128 / binary256.
+- Does not read Dual-Res as a physics payload or write to Keldysh.
+- Two-fermion jellium is not Dual-Res.
+- Does not edit `open_questions.md` or `governance_lock.md`.
+- Does not push this branch.
