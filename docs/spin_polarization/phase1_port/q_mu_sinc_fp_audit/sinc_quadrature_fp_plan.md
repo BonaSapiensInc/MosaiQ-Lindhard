@@ -34,12 +34,12 @@ The current code cannot run the whole plan. Each item needs a later directive th
 | `species`, `density_residual_unity`, and `gamma_unity_status` fields | Not logged. No electron `fixed_density` row passes v4 without them | Stage 3 |
 | Grid shift | **Available**, audit only, Fp64. Edge-aligned values fit the existing `±0.5` range | Stage 1 |
 | `residual_nodes_near_edge` and `shift_status` fields | Not logged. The code counts only nodes inside the cut, both edges together | Stage 1 |
-| Variable grid on Fp128 / Fp256 | **Missing. Blocks every `T_min` sweep.** The high-rung sums are fixed at the 128-node grid | Stages 4, 5 |
-| Temperatures outside the ladder on all rungs | The ladder runner uses its seven fixed temperatures | Stages 2, 4 |
+| Variable grid on Fp128 / Fp256 | **Available**, audit only. See [`variable_grid_rung_note.md`](variable_grid_rung_note.md) | Stages 4, 5 |
+| Temperatures outside the ladder on all rungs | **Available** through the audit diagnostic path. The ladder runner keeps its seven fixed temperatures | Stages 2, 4 |
 | Reference error below the electron thermal shift | At 1 K the shift is about `1e-11` to `1e-10`, near the binary64 rounding floor | Stages 1, 2 |
 | Run HEAD in the log | `git_lindhard` is a fixed default SHA | All |
 
-No `T_min` sweep starts, including Stage 1, until the variable Fp128 / Fp256 grids exist. The other blocking item, the fixed-density solver, is now available. The other missing items still block the stages that use them.
+The two items that blocked every `T_min` sweep, the fixed-density solver and the variable Fp128 / Fp256 grids, are now available. The other missing items still block the stages that use them. Any sweep needs its own directive.
 
 A stage whose prerequisite is missing is recorded as `not_run`. It is not approximated with a different sample.
 
@@ -195,7 +195,7 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 **Inference.** Agreement across shifts at a coarse step can mean that every grid missed the thermal layer. Reading the spread together with the near-edge count separates that case from convergence.
 
-**Proposal.** Add the variable Fp128 / Fp256 grids and then the near-edge fields, each as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Add the near-edge fields and the v4 §3 fields as audit-only work. Once they exist, run Stage 1 before the costlier high-rung sweeps.
 
 ---
 

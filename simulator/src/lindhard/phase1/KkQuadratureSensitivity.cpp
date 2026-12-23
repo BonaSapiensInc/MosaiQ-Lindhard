@@ -5,7 +5,9 @@
 
 #include "mosaiq/lindhard/phase1/KkQuadratureSensitivity.hpp"
 
+#include "KkGridRung.hpp"
 #include "core/SincQuadrature.hpp"
+#include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 #include "physics/Constants.hpp"
 
 #include <algorithm>
@@ -327,8 +329,14 @@ const char* kk_trend_status_name(KkTrendStatus status) noexcept
     return "failed";
 }
 
-std::vector<KkTrendStep> evaluate_kk_trend(const std::vector<double>& re_values,
-                                           bool any_fallback)
+namespace {
+
+/// change(i) is |Re_i - Re_{i-1}|.
+template<typename Change>
+[[nodiscard]] std::vector<KkTrendStep> trend_steps(PrecisionRung rung,
+                                                   const std::vector<double>& re_values,
+                                                   bool any_fallback,
+                                                   Change change)
 {
     bool failed = any_fallback || !std::all_of(re_values.begin(), re_values.end(),
                                                [](double v) { return std::isfinite(v); });
@@ -338,8 +346,8 @@ std::vector<KkTrendStep> evaluate_kk_trend(const std::vector<double>& re_values,
     std::vector<KkTrendStep> steps;
     for (std::size_t i = 1; i < re_values.size(); ++i) {
         KkTrendStep step;
-        step.change = std::abs(re_values[i] - re_values[i - 1]);
-        step.floor = kk_trend_floor(PrecisionRung::Fp64, re_values[i - 1], re_values[i]);
+        step.change = change(i);
+        step.floor = kk_trend_floor(rung, re_values[i - 1], re_values[i]);
         step.trend_floor_reached = step.change <= step.floor;
         if (failed) {
             step.status = KkTrendStatus::Failed;
@@ -361,29 +369,106 @@ std::vector<KkTrendStep> evaluate_kk_trend(const std::vector<double>& re_values,
     return steps;
 }
 
+}  // namespace
+
+std::vector<KkTrendStep> evaluate_kk_trend(const std::vector<double>& re_values,
+                                           bool any_fallback)
+{
+    return trend_steps(PrecisionRung::Fp64, re_values, any_fallback, [&](std::size_t i) {
+        return std::abs(re_values[i] - re_values[i - 1]);
+    });
+}
+
+std::vector<KkTrendStep> evaluate_kk_trend(PrecisionRung rung,
+                                           const std::vector<UnpackedFP256>& re_values,
+                                           bool any_fallback)
+{
+    std::vector<double> rounded;
+    for (const UnpackedFP256& value : re_values) {
+        rounded.push_back(decode_fp256_to_binary64(value));
+    }
+    return trend_steps(rung, rounded, any_fallback, [&](std::size_t i) {
+        return fp256_abs_diff_fp64(re_values[i], re_values[i - 1]);
+    });
+}
+
 bool kk_trend_passes(const std::vector<KkTrendStep>& steps) noexcept
 {
     return !steps.empty() && (steps.back().status == KkTrendStatus::Decreasing ||
                               steps.back().status == KkTrendStatus::FloorReached);
 }
 
+KkGridValue evaluate_kk_re_on_grid(const PrecisionRequest& request,
+                                   const KkSample& sample,
+                                   const KkGrid& grid,
+                                   KkDiagnosticPath path)
+{
+    require_no_auto_promote(request);
+    require_sample(sample);
+    require_grid(grid);
+    if (path == KkDiagnosticPath::FdOnly && !(sample.tau > 0.0)) {
+        throw std::invalid_argument("fd_only path needs tau > 0");
+    }
+    if (request.rung_request != PrecisionRung::Fp64) {
+        return detail::evaluate_kk_re_on_grid_hp(request.rung_request, sample, grid, path);
+    }
+    KkGridValue value;
+    value.re = path == KkDiagnosticPath::FdOnly ? kk_re_fd_only(sample, grid)
+                                                : kk_re_excised(sample, grid);
+    value.re256 = encode_binary64_to_fp256(value.re);
+    value.audit = downcast_fp256_to_fp64(value.re256);
+    return value;
+}
+
+KkRungComparison compare_kk_rungs(const KkDiagnosticRow& fp64,
+                                  const KkDiagnosticRow& fp128,
+                                  const KkDiagnosticRow& fp256)
+{
+    if (fp64.value.rung != PrecisionRung::Fp64 || fp128.value.rung != PrecisionRung::Fp128 ||
+        fp256.value.rung != PrecisionRung::Fp256) {
+        throw std::invalid_argument("rung comparison needs Fp64, Fp128, and Fp256 rows");
+    }
+    for (const KkDiagnosticRow* row : {&fp128, &fp256}) {
+        if (!(row->sample == fp64.sample) || !(row->grid == fp64.grid) ||
+            row->path != fp64.path) {
+            throw std::invalid_argument("rung comparison needs one sample, grid, and path");
+        }
+    }
+    KkRungComparison result;
+    result.fp128_minus_fp64 = fp256_abs_diff_fp64(fp128.value.re256, fp64.value.re256);
+    result.fp256_minus_fp128 = fp256_abs_diff_fp64(fp256.value.re256, fp128.value.re256);
+    bool held = false;
+    for (const KkDiagnosticRow* row : {&fp64, &fp128, &fp256}) {
+        held = held || row->fallback_flag || row->precision_hold.held;
+    }
+    result.within_tol_rung = !held && result.fp128_minus_fp64 <= kk_tol_rung_128_64 &&
+                             result.fp256_minus_fp128 <= kk_tol_rung_256_128;
+    return result;
+}
+
 KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
                                        const KkGrid& grid,
-                                       KkDiagnosticPath path)
+                                       KkDiagnosticPath path,
+                                       const PrecisionRequest& request)
 {
     KkDiagnosticRow row;
     row.sample = sample;
     row.grid = grid;
     row.path = path;
-    if (path == KkDiagnosticPath::FdOnly) {
-        row.re = kk_re_fd_only(sample, grid);
-    } else {
-        row.re = kk_re_excised(sample, grid);
+    row.rung_request = request.rung_request;
+    row.value = evaluate_kk_re_on_grid(request, sample, grid, path);
+    row.re = row.value.re;
+    if (path == KkDiagnosticPath::Excised) {
         row.surviving_nodes = kk_surviving_nodes(sample, grid);
     }
     row.reference = kk_re_reference(sample, 3);
     row.reference_error = std::abs(row.reference - kk_re_reference(sample, 1));
-    row.fallback_flag = !std::isfinite(row.re) || !std::isfinite(row.reference);
+    row.precision_hold = precision_hold_from_audit(row.value.audit);
+    row.fallback_flag = row.value.audit.fallback_flag || !std::isfinite(row.re) ||
+                        !std::isfinite(row.reference);
+    if (row.fallback_flag && !row.precision_hold.held) {
+        row.precision_hold = {true, PrecisionHoldReason::NonFinite};
+    }
     if (sample.gamma_rule == KkGammaRule::FixedDensity) {
         row.density_residual = kk_density_residual(sample.gamma, sample.tau);
         const double error =
@@ -438,10 +523,16 @@ std::string format_kk_diagnostic_row(const KkDiagnosticRow& row)
         << (has_trend ? std::to_string(row.trend.trend_floor_reached ? 1 : 0)
                       : std::string{"\"n/a\""})
         << ",\"trend_status\":\"" << kk_trend_status_name(row.trend.status) << "\""
-        << ",\"rung\":\"Fp64\",\"fallback_flag\":" << (row.fallback_flag ? 1 : 0)
-        << ",\"PRECISION_HOLD\":" << (row.fallback_flag ? 1 : 0)
+        << ",\"rung_request\":\"" << rung_name(row.rung_request) << "\""
+        << ",\"rung\":\"" << rung_name(row.value.rung) << "\""
+        << ",\"fallback_flag\":" << (row.fallback_flag ? 1 : 0)
+        << ",\"PRECISION_HOLD\":" << (row.precision_hold.held ? 1 : 0)
+        << ",\"precision_hold_reason\":\""
+        << precision_hold_reason_name(row.precision_hold.reason) << "\""
+        << ",\"ulp_downcast\":" << row.value.audit.ulp_error
         << ",\"row_disposition\":\""
-        << (!row.within_tol_n ? "density_residual_excluded"
+        << (row.precision_hold.held ? "precision_hold_excluded"
+            : !row.within_tol_n ? "density_residual_excluded"
             : row.sample.gamma_nonpositive_audit ? "gamma_nonpositive_non_promoting"
                                                  : "audit_only")
         << "\",\"allow_promote\":0,\"physics_sc_claimed\":0}";

@@ -40,6 +40,10 @@ mosaiq_lindhard_add_phase1_test(
     test_phase1_kk_fixed_density_gamma.cpp
     Phase1KkFixedDensityGamma)
 mosaiq_lindhard_add_phase1_test(
+    test_phase1_kk_variable_grid_rungs
+    test_phase1_kk_variable_grid_rungs.cpp
+    Phase1KkVariableGridRungs)
+mosaiq_lindhard_add_phase1_test(
     test_phase1_hedin_parquet_smoke
     test_phase1_hedin_parquet_smoke.cpp
     Phase1HedinParquetSmoke)

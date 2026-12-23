@@ -65,7 +65,7 @@ All residuals are below `1e-14`. At `q̄=0.50`, `ω̄=0.30`, none of these `γ` 
 
 ## 4. Still missing
 
-- Variable grids on Fp128 / Fp256. This still blocks every `T_min` sweep.
+- Variable grids on Fp128 / Fp256. Added later, see [`variable_grid_rung_note.md`](variable_grid_rung_note.md).
 - `residual_nodes_near_edge` and `shift_status` fields.
 - Off-ladder temperatures on all rungs, enough reference precision for electron shifts near 1 K, and the run HEAD in the ladder log.
 - A Stage 3 driver. It must check the `ω≈μ` window for each solved `γ`, because the sample builder does not.

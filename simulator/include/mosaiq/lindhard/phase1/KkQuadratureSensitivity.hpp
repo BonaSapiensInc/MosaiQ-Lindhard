@@ -2,12 +2,13 @@
  * MOSAIQ-LINDHARD ENGINE — Phase 1 KK quadrature / cutoff sensitivity
  * Copyright (c) 2026 Bona Sapiens, Inc. All rights reserved.
  *
- * binary64 diagnostics for Re chi. Audit only. Production evaluate_lindhard keeps
+ * Diagnostics for Re chi: binary64, or binary128 / binary256 on request. Audit only. Production evaluate_lindhard keeps
  * N=128 and the 40 tau cut; nothing here feeds it.
  * ========================================================================== */
 
 #pragma once
 
+#include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/PrecisionRung.hpp"
 
 #include <string>
@@ -30,6 +31,8 @@ struct KkSample {
     /// Must be true for gamma <= 0, and only then. Otherwise the sample is refused.
     bool gamma_nonpositive_audit{false};
     KkGammaRule gamma_rule{KkGammaRule::Fixed};
+
+    friend bool operator==(const KkSample&, const KkSample&) = default;
 };
 
 /// tolerance_draft_v3.md tol_n: absolute residual of the density integral.
@@ -69,6 +72,8 @@ struct KkGrid {
     long half_nodes{0};
     double cut_multiplier{40.0};
     double grid_shift{0.0};
+
+    friend bool operator==(const KkGrid&, const KkGrid&) = default;
 };
 
 /// Production grid: N=128, step=sqrt(7 pi / N), cut 40 tau.
@@ -120,6 +125,10 @@ struct KkTrendStep {
 [[nodiscard]] std::vector<KkTrendStep> evaluate_kk_trend(
     const std::vector<double>& re_values, bool any_fallback);
 
+/// Same rule on one rung, with changes taken in binary256 and the floor of that rung.
+[[nodiscard]] std::vector<KkTrendStep> evaluate_kk_trend(
+    PrecisionRung rung, const std::vector<UnpackedFP256>& re_values, bool any_fallback);
+
 /// True only when the last status is Decreasing or FloorReached.
 [[nodiscard]] bool kk_trend_passes(const std::vector<KkTrendStep>& steps) noexcept;
 
@@ -128,17 +137,36 @@ enum class KkDiagnosticPath {
     Excised,
 };
 
-/// Audit-only binary64 row. It is never an input to G.
+/// Re chi from one rung on one grid.
+struct KkGridValue {
+    PrecisionRung rung{PrecisionRung::Fp64};
+    double re{0.0};
+    UnpackedFP256 re256{};
+    DowncastAudit audit{};
+};
+
+/// Runs exactly the requested rung on the given grid. allow_promote=true throws, and a
+/// failed rung is never replaced by another. grid.step is the same binary64 value on
+/// every rung. High rungs cost far more per node; there is no node limit.
+[[nodiscard]] KkGridValue evaluate_kk_re_on_grid(const PrecisionRequest& request,
+                                                 const KkSample& sample,
+                                                 const KkGrid& grid,
+                                                 KkDiagnosticPath path);
+
+/// Audit-only row. It is never an input to G. The reference is always binary64.
 struct KkDiagnosticRow {
     KkSample sample{};
     KkGrid grid{};
     KkDiagnosticPath path{KkDiagnosticPath::Excised};
+    PrecisionRung rung_request{PrecisionRung::Fp64};
+    KkGridValue value{};
     double re{0.0};
     double reference{0.0};
     double reference_error{0.0};
     /// -1 on the fd_only path, which has no residual cut. Logged as "n/a".
     int surviving_nodes{-1};
     bool fallback_flag{false};
+    PrecisionHold precision_hold{};
     /// Recomputed from (gamma, tau) for FixedDensity samples. Logged as "n/a" otherwise.
     double density_residual{0.0};
     /// False excludes a FixedDensity row from any decision.
@@ -148,7 +176,24 @@ struct KkDiagnosticRow {
 
 [[nodiscard]] KkDiagnosticRow make_kk_diagnostic_row(const KkSample& sample,
                                                      const KkGrid& grid,
-                                                     KkDiagnosticPath path);
+                                                     KkDiagnosticPath path,
+                                                     const PrecisionRequest& request = {});
+
+/// tolerance_draft_v4.md tol_rung.
+inline constexpr double kk_tol_rung_128_64 = 1.0e-12;
+inline constexpr double kk_tol_rung_256_128 = 1.0e-30;
+
+struct KkRungComparison {
+    double fp128_minus_fp64{0.0};
+    double fp256_minus_fp128{0.0};
+    /// Both limits hold and no row is held. Rung agreement is not quadrature accuracy.
+    bool within_tol_rung{false};
+};
+
+/// Throws unless the rows are Fp64, Fp128, Fp256 at one sample, grid, and path.
+[[nodiscard]] KkRungComparison compare_kk_rungs(const KkDiagnosticRow& fp64,
+                                                const KkDiagnosticRow& fp128,
+                                                const KkDiagnosticRow& fp256);
 
 /// Schema lindhard.phase1.kk_quadrature_diag.v1.
 [[nodiscard]] std::string format_kk_diagnostic_row(const KkDiagnosticRow& row);

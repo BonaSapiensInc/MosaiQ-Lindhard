@@ -5,6 +5,7 @@
 
 #include "mosaiq/lindhard/phase1/KkLadderAudit.hpp"
 
+#include "KkGridRung.hpp"
 #include "engine/Lindhard.hpp"
 #include "engine/StructureFactor.hpp"
 #include "mosaiq/lindhard/phase1/FeJelliumState.hpp"
@@ -24,6 +25,22 @@ namespace mosaiq::lindhard::phase1 {
 namespace {
 
 std::atomic<long> kernel_evaluations{0};
+
+/// Node layout of a high-rung sum. The defaults are the production ladder grid.
+struct HpNodes {
+    long half_nodes{static_cast<long>(mosaiq::constants::default_kk_sinc_nodes)};
+    double shift{0.0};
+    double cut_multiplier{40.0};
+};
+
+template<typename Ops>
+[[nodiscard]] typename Ops::Real node_hp(const HpNodes& nodes,
+                                         long k,
+                                         typename Ops::Real h,
+                                         const Ops& ops)
+{
+    return ops.mul(ops.add(ops.from_fp64(static_cast<double>(k)), ops.from_fp64(nodes.shift)), h);
+}
 
 [[nodiscard]] double branch_xi(double omega, double q, double sign) noexcept
 {
@@ -49,13 +66,14 @@ template<typename Real, typename Ops>
 }
 
 template<typename Real, typename Ops>
-[[nodiscard]] Real softplus_residual_hp(Real x, Real tau, const Ops& ops, int& cut_hits)
+[[nodiscard]] Real softplus_residual_hp(Real x, Real tau, double cut_multiplier,
+                                        const Ops& ops, int& cut_hits)
 {
     if (!(ops.to_fp64(tau) > 0.0)) {
         return ops.zero();
     }
     const Real abs_x = ops.abs(x);
-    const Real cutoff = ops.mul(ops.from_fp64(40.0), tau);
+    const Real cutoff = ops.mul(ops.from_fp64(cut_multiplier), tau);
     if (ops.cmp_abs(abs_x, cutoff) > 0) {
         ++cut_hits;
         return ops.zero();
@@ -163,12 +181,12 @@ template<typename Ops>
                                                      typename Ops::Real h,
                                                      typename Ops::Real pi_over_h,
                                                      typename Ops::Real tol,
+                                                     const HpNodes& nodes,
                                                      const Ops& ops)
 {
     typename Ops::Real sum = ops.zero();
-    constexpr long half_nodes = 128;
-    for (long k = -half_nodes; k <= half_nodes; ++k) {
-        const typename Ops::Real kh = ops.mul(ops.from_fp64(static_cast<double>(k)), h);
+    for (long k = -nodes.half_nodes; k <= nodes.half_nodes; ++k) {
+        const typename Ops::Real kh = node_hp(nodes, k, h, ops);
         const typename Ops::Real arg = ops.div(ops.sub(gamma, ops.mul(kh, kh)), tau);
         const typename Ops::Real f_kh = stable_fermi_log_hp(arg, ops);
         const typename Ops::Real term =
@@ -185,15 +203,16 @@ template<typename Ops>
                                                        typename Ops::Real h,
                                                        typename Ops::Real pi_over_h,
                                                        typename Ops::Real tol,
+                                                       const HpNodes& nodes,
                                                        const Ops& ops,
                                                        int& cut_hits)
 {
     typename Ops::Real sum = ops.zero();
-    constexpr long half_nodes = 128;
-    for (long k = -half_nodes; k <= half_nodes; ++k) {
-        const typename Ops::Real kh = ops.mul(ops.from_fp64(static_cast<double>(k)), h);
+    for (long k = -nodes.half_nodes; k <= nodes.half_nodes; ++k) {
+        const typename Ops::Real kh = node_hp(nodes, k, h, ops);
         const typename Ops::Real residual =
-            softplus_residual_hp(ops.sub(gamma, ops.mul(kh, kh)), tau, ops, cut_hits);
+            softplus_residual_hp(ops.sub(gamma, ops.mul(kh, kh)), tau, nodes.cut_multiplier, ops,
+                                 cut_hits);
         const typename Ops::Real term =
             ops.mul(residual, cpv_kernel_hp(ops.sub(xi, kh), pi_over_h, tol, ops));
         sum = ops.add(sum, term);
@@ -250,19 +269,58 @@ template<typename Ops>
         }
         residual_nodes = 2 * (2 * static_cast<int>(mosaiq::constants::default_kk_sinc_nodes) + 1);
         const auto residual_n = accumulate_residual_hp(
-            xi_n, gamma_r, tau_r, h, pi_over_h, tol, ops, cut_hits);
+            xi_n, gamma_r, tau_r, h, pi_over_h, tol, HpNodes{}, ops, cut_hits);
         const auto residual_p = accumulate_residual_hp(
-            xi_p, gamma_r, tau_r, h, pi_over_h, tol, ops, cut_hits);
+            xi_p, gamma_r, tau_r, h, pi_over_h, tol, HpNodes{}, ops, cut_hits);
         return ops.add(singular,
                        ops.mul(ops.sub(residual_n, residual_p),
                                ops.div(ops.pi(), ops.mul(ops.from_fp64(4.0), q))));
     }
     const auto cpv_n =
-        accumulate_legacy_hp(xi_n, gamma_r, tau_r, h, pi_over_h, tol, ops);
+        accumulate_legacy_hp(xi_n, gamma_r, tau_r, h, pi_over_h, tol, HpNodes{}, ops);
     const auto cpv_p =
-        accumulate_legacy_hp(xi_p, gamma_r, tau_r, h, pi_over_h, tol, ops);
+        accumulate_legacy_hp(xi_p, gamma_r, tau_r, h, pi_over_h, tol, HpNodes{}, ops);
     return ops.mul(ops.sub(cpv_n, cpv_p),
                    ops.div(ops.mul(ops.pi(), tau_r), ops.mul(ops.from_fp64(4.0), q)));
+}
+
+/// Re chi on an audit grid. The step is the caller's binary64 value on every rung,
+/// so rungs share one grid. The ladder instead rounds sqrt(7 pi/128) on each rung.
+template<typename Ops>
+[[nodiscard]] typename Ops::Real real_on_grid_hp(const KkSample& s,
+                                                 const KkGrid& grid,
+                                                 KkDiagnosticPath path,
+                                                 double cpv_tol,
+                                                 const Ops& ops)
+{
+    const auto q = ops.from_fp64(s.q_bar);
+    const auto omega = ops.from_fp64(s.omega_bar);
+    const auto tau = ops.from_fp64(s.tau);
+    const auto gamma = ops.from_fp64(s.gamma);
+    const auto h = ops.from_fp64(grid.step);
+    const auto pi_over_h = ops.div(ops.pi(), h);
+    const auto tol = ops.from_fp64(cpv_tol);
+    const auto xi_n = branch_xi_hp(omega, q, -1.0, ops);
+    const auto xi_p = branch_xi_hp(omega, q, 1.0, ops);
+    const auto four_q = ops.mul(ops.from_fp64(4.0), q);
+    const HpNodes nodes{grid.half_nodes, grid.grid_shift, grid.cut_multiplier};
+    if (path == KkDiagnosticPath::FdOnly) {
+        const auto sum_n = accumulate_legacy_hp(xi_n, gamma, tau, h, pi_over_h, tol, nodes, ops);
+        const auto sum_p = accumulate_legacy_hp(xi_p, gamma, tau, h, pi_over_h, tol, nodes, ops);
+        return ops.mul(ops.sub(sum_n, sum_p), ops.div(ops.mul(ops.pi(), tau), four_q));
+    }
+    const auto singular = ops.div(ops.sub(stratonovich_kernel_hp(xi_n, gamma, ops),
+                                          stratonovich_kernel_hp(xi_p, gamma, ops)),
+                                  four_q);
+    if (!(s.tau > 0.0)) {
+        return singular;
+    }
+    int cut_hits = 0;
+    const auto sum_n =
+        accumulate_residual_hp(xi_n, gamma, tau, h, pi_over_h, tol, nodes, ops, cut_hits);
+    const auto sum_p =
+        accumulate_residual_hp(xi_p, gamma, tau, h, pi_over_h, tol, nodes, ops, cut_hits);
+    return ops.add(singular, ops.mul(ops.sub(sum_n, sum_p), ops.div(ops.pi(), four_q)));
 }
 
 /// Production evaluate_lindhard exposes no cut counter. Repeat its |x| > 40 tau
@@ -500,6 +558,27 @@ double fp_slope_log_ratio(double t0_delta_128, double t0_delta_256) noexcept
         return 0.0;
     }
     return std::log(t0_delta_256 / t0_delta_128);
+}
+
+KkGridValue detail::evaluate_kk_re_on_grid_hp(PrecisionRung rung,
+                                              const KkSample& sample,
+                                              const KkGrid& grid,
+                                              KkDiagnosticPath path)
+{
+    KkGridValue value;
+    value.rung = rung;
+    if (rung == PrecisionRung::Fp128) {
+        const auto re = real_on_grid_hp(sample, grid, path, 1.0e-30, Fp128Ops{});
+        value.re256 = promote_chi_re_128(re);
+        value.audit = downcast_fp128_to_fp64(re);
+    } else if (rung == PrecisionRung::Fp256) {
+        value.re256 = real_on_grid_hp(sample, grid, path, 1.0e-60, Fp256Ops{});
+        value.audit = downcast_fp256_to_fp64(value.re256);
+    } else {
+        throw std::invalid_argument("high-rung grid sum needs Fp128 or Fp256");
+    }
+    value.re = value.audit.value;
+    return value;
 }
 
 KkChi evaluate_kk_on_rung(PrecisionRung rung,
