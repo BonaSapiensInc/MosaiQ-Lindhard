@@ -3,13 +3,13 @@
 **Status:** Architecture Blueprint (Phase 1 — two-fermion plasma)  
 **Theory Reference:** `manuscript/two-fermi.tex` — *Linear response representation of two-fermion plasmas*  
 **Docs map:** [`README.md`](README.md) · Phase~2 extension: [`BEREZINIAN_ARCHITECTURE.md`](BEREZINIAN_ARCHITECTURE.md)  
-**Purpose:** Bare-metal validation of the finite-temperature Lindhard function and RPA structure factor using the Kramers–Krönig / sinc-quadrature pathway formalized in Section IV, bypassing the analytically defective Matsubara pole-summation routes documented in Appendices F and G.
+**Purpose:** Bare-metal validation of the finite-temperature Lindhard function and RPA structure factor using the Kramers–Krönig pathway formalized in Section IV, bypassing the analytically defective Matsubara pole-summation routes documented in Appendices F and G.
 
 ---
 
 ## 1. Mission Statement
 
-The MosaiQ-Lindhard engine is an **absolute zero-point physics sandbox**: a C++20 system that evaluates thermodynamic and linear-response quantities with deterministic, auditable numerics. It exists to prove that the manuscript's central claim — that Hilbert-transform evaluation via sinc-quadrature is the only rigorous route when contour integration and infinite Matsubara sums fail — survives contact with silicon, not just LaTeX.
+The MosaiQ-Lindhard engine is an **absolute zero-point physics sandbox**: a C++20 system that evaluates thermodynamic and linear-response quantities with deterministic, auditable numerics. It exists to prove that the manuscript's central claim — that Hilbert-transform evaluation is the only rigorous route when contour integration and infinite Matsubara sums fail — survives contact with silicon, not just LaTeX.
 
 Design priorities, in order:
 
@@ -27,7 +27,7 @@ simulator/
 ├── CMakeLists.txt          # C++20 project root; strict warnings-as-errors
 ├── src/
 │   ├── core/
-│   │   ├── SincQuadrature.hpp / .cpp   # Cauchy principal-value & Hilbert kernels
+│   │   ├── SincQuadrature.hpp / .cpp   # τ=0 closed form; legacy sinc Hilbert kernels
 │   │   ├── RootFinder.hpp              # Newton–Raphson (chemical potential only)
 │   │   ├── BrentRootFinder.hpp         # Bracketed Brent root solver (Phase 6)
 │   │   ├── FermiDirac.hpp / .cpp       # Occupation functions & half-integer FD integrals
@@ -37,7 +37,7 @@ simulator/
 │   │   ├── Constants.hpp               # constexpr atomic Hartree, ℏ, k_B, …
 │   │   └── ChemicalPotential.hpp / .cpp
 │   ├── engine/
-│   │   ├── Lindhard.hpp / .cpp         # χ⁰(q, ω; T) real & imaginary parts
+│   │   ├── Lindhard.hpp / .cpp         # χ⁰(q, ω; T); Re at τ>0 by F-full (§4.4)
 │   │   ├── RPA.hpp / .cpp              # Two-component coupling, ε(q, ω), S(q, ω)
 │   │   ├── PlasmonPoleExtractor.hpp / .cpp  # Re[ε]=0 root finding, ω_p(q) (Phase 6)
 │   │   └── Berezinian.hpp              # Phase 2: Schur complement + iη regularization
@@ -134,16 +134,16 @@ Infinite series are expressed as lazy views with explicit truncation policies (`
 
 | Module | Responsibility | Manuscript Anchor |
 |--------|----------------|-------------------|
-| **SincQuadrature** | Cauchy principal-value and Hilbert transform via modified sinc rule; pole correction terms | Eq. (sinc-quadrature-Cauchy-principal-value-integral), practical rule |
+| **SincQuadrature** | `τ=0` closed form used by production. Sinc principal-value and Hilbert kernels, used by the GV route and the frozen audit grid (the public bridge has its own copy). Not used for production `Re χ` at `τ>0` | Eq. (sinc-quadrature-Cauchy-principal-value-integral), practical rule |
 | **RootFinder** | Newton–Raphson for implicit equations with analytic derivatives | Chemical potential inversion only |
 | **BrentRootFinder** | Derivative-free bracketed root finding (Brent) | Phase 6 plasmon poles — **no** numerical derivatives |
 | **FermiDirac** | `n(ε)`, half-integer FD integrals, Sommerfeld helpers | Thermodynamic potential chapter |
 
-**Acceptance criterion (Phase 1):** sinc quadrature of a benchmark integrand matches reference to ≤ 10⁻²⁵⁹ relative error at documented `(N, h)` — matching the error class quoted in Section IV.
+**Acceptance criterion (Phase 1):** sinc quadrature of a benchmark integrand matches reference to ≤ 10⁻²⁵⁹ relative error at documented `(N, h)` — matching the error class quoted in Section IV. This applies to that benchmark, not to production `Re χ`.
 
 #### Sinc Quadrature Singularity Handling (L'Hôpital Regularization)
 
-To compute the real part of the Lindhard function, the engine employs a Sinc quadrature rule for the Cauchy Principal Value integral. At extremely high momenta ($q \ge 15.0$), kinematic variables like $\xi_-$ frequently align perfectly with the integration grid nodes (e.g., $s=0.0$). This alignment triggers a $0/0$ grid resonance trap in the integration kernel. To prevent IEEE 754 `NaN` propagation, the engine explicitly applies L'Hôpital's rule: $\lim_{\Delta \to 0} [1 - \cos(c\Delta)] / (c\Delta) = 0.0$. This architectural choice completely avoids technical debt such as arbitrary grid-offsetting, ensuring absolute determinism and numerical safety across all temperature and momentum scales.
+This describes the legacy sinc kernels. Production `Re χ` at `τ>0` no longer uses them (§4.4). The legacy real part of the Lindhard function uses a Sinc quadrature rule for the Cauchy Principal Value integral. At extremely high momenta ($q \ge 15.0$), kinematic variables like $\xi_-$ frequently align perfectly with the integration grid nodes (e.g., $s=0.0$). This alignment triggers a $0/0$ grid resonance trap in the integration kernel. To prevent IEEE 754 `NaN` propagation, the engine explicitly applies L'Hôpital's rule: $\lim_{\Delta \to 0} [1 - \cos(c\Delta)] / (c\Delta) = 0.0$. This architectural choice completely avoids technical debt such as arbitrary grid-offsetting, keeping the kernel deterministic and finite. It does not make the sum accurate.
 
 ### 4.2 `physics/`
 
@@ -156,11 +156,30 @@ To compute the real part of the Lindhard function, the engine employs a Sinc qua
 
 | Module | Responsibility | Manuscript Anchor |
 |--------|----------------|-------------------|
-| **Lindhard** | `Re χ^L(q, ω; τ)` via Kramers–Krönig / Hilbert of `Im χ^L`; **no** Matsubara pole sum | Section IV, Eq. (real-Lindhard-Kramers-Kronig) |
+| **Lindhard** | `Re χ^L(q, ω; τ)` via the Kramers–Krönig / Hilbert transform, evaluated by F-full at `τ>0` and in closed form at `τ=0` (§4.4); **no** Matsubara pole sum | Section IV, Eq. (real-Lindhard-Kramers-Kronig) |
 | **RPA** | Two-species susceptibility coupling, dielectric function `ε(q, ω)`, structure factor `S(q, ω)` | Main text RPA sections |
 | **PlasmonPoleExtractor** | Deterministic extraction of `ω_p(q)` from `Re ε = 0`; simultaneous Landau damping `Im ε(q, ω_p)` | Section IV causality constraint; collective-mode dispersion |
 
 **Explicit non-goals:** Gouedard–Deutsch parametric sums, Kim–Lee Euler–Maclaurin hybrids — retained only as negative regression fixtures proving divergence, not production code paths.
+
+### 4.4 Production `Re χ` pathway
+
+Since commit `8c8cf8a`, production `Re χ` at `τ>0` uses the edge-resolving rule **F-full**. The [transition note](spin_polarization/phase1_port/q_mu_sinc_fp_audit/f_full_production_transition_note.md) has the evidence, changed tests, and hashes.
+
+| Quantity | Production route |
+|----------|------------------|
+| `Re χ`, `τ>0` | F-full. The Fermi step is integrated in closed form. The thermal remainder uses 12-point Gauss-Legendre panels that follow the Fermi edges and `ξ` |
+| `Re χ`, `τ=0` | Closed form, unchanged |
+| `Im χ` | Closed form, unchanged |
+
+- **The `N=128` constant is still locked.** `default_kk_sinc_nodes` keeps its value, but production `Re χ` does not read it.
+- **The legacy sinc grid is frozen for audit reproduction only.** Its `N=128` nodes, `40τ` cut, and `τ=0.02` switch live in the Phase 1 audit code (`KkLadderAudit`). Do not retune them.
+- **Accuracy is limited by binary64.** At the 336-point test grid, production agrees with an independent reference to `2.1e-14` at `τ>0`. The legacy error there reaches `5.8e-2`.
+- **Existing figures predate this change** and have not been regenerated.
+
+**Factor of four between `Im χ` and `Re χ`.** Production `Im χ` is four times the Hilbert partner of production `Re χ`: `Re χ = H[Im χ]/4`. The Stage 0 card records this and `Stage0CardTest` checks it. `ε` combines the two parts as returned, without rescaling. This is a governance boundary: the F-full transition did not change `Im χ` or how `ε` is assembled, and any change needs its own ruling.
+
+**Governance.** These are numerical facts and promote nothing. `claim: plausibility_only`, `physics_sc_claimed=false`, `allow_promote=0`. Q-μ stays on `HOLD`, and `T_min` is `"not_established"` for all three species.
 
 ---
 
@@ -169,7 +188,7 @@ To compute the real part of the Lindhard function, the engine employs a Sinc qua
 ```
 ┌─────────────┐     ┌──────────────────┐     ┌─────────────────┐
 │  Constants  │────▶│ ChemicalPotential │────▶│    Lindhard     │
-│  (constexpr)│     │  (RootFinder)     │     │ (SincQuadrature)│
+│  (constexpr)│     │  (RootFinder)     │     │ (F-full, §4.4)  │
 └─────────────┘     └──────────────────┘     └────────┬────────┘
                                                        │
                                                        ▼
@@ -216,7 +235,7 @@ All arrows denote **pure function calls**; no module holds process-global mutabl
 
 **Deliverables**
 
-- `Lindhard::evaluate` — imaginary part (closed or quadrature) + real part via Hilbert/sinc
+- `Lindhard::evaluate` — imaginary part (closed or quadrature) + real part via Hilbert transform (originally sinc; F-full at `τ>0` since the transition, §4.4)
 - Tests: compare `Re/Im χ^L` against Section IV limiting cases; **regression test** showing Matsubara-sum path blows up or fails tolerance
 
 **Exit gate:** full `(q, ω, τ)` grid matches reference data generated from manuscript formulas (not legacy pole code).
@@ -273,7 +292,7 @@ Tests live under `simulator/tests/` and are registered with CTest. No test may d
 
 | Manuscript Element | Simulator Module |
 |--------------------|------------------|
-| Section IV — Kramers–Krönig / Hilbert | `engine/Lindhard`, `core/SincQuadrature` |
+| Section IV — Kramers–Krönig / Hilbert | `engine/Lindhard` (F-full at `τ>0`), `core/SincQuadrature` (`τ=0` closed form, legacy sinc) |
 | Sinc-quadrature error bound 10⁻²⁵⁹ | `tests/test_sinc_quadrature.cpp` |
 | Appendix F — contour / Jordan breakdown | Documented **anti-pattern**; not implemented |
 | Appendix G — Kim–Lee hybrid | Documented **anti-pattern**; not implemented |
@@ -281,7 +300,7 @@ Tests live under `simulator/tests/` and are registered with CTest. No test may d
 | Collective-mode dispersion `ω_p(q)` | `engine/PlasmonPoleExtractor` |
 | Causality-constrained real/imaginary pair | Kramers–Krönig pipeline; pole extraction inherits `Im ε` at root |
 
-The simulator is the executable counterpart to the manuscript's claim: **deterministic sinc-quadrature is the only production pathway**; pole-sum shortcuts are mathematically excluded by construction. Phase 6 extends this philosophy to collective-mode extraction: the plasmon dispersion is computed entirely within the **strictly constrained physical space** defined by exact causality, without derivative pollution or Matsubara detours.
+The simulator is the executable counterpart to the manuscript's claim: **the deterministic real-axis Hilbert transform is the only production pathway**, evaluated by F-full at `τ>0` rather than by the sinc sum (§4.4); pole-sum shortcuts are mathematically excluded by construction. Phase 6 extends this philosophy to collective-mode extraction: the plasmon dispersion is computed entirely within the **strictly constrained physical space** defined by exact causality, without derivative pollution or Matsubara detours.
 
 ---
 
@@ -293,7 +312,7 @@ Phase 6 closes the loop between the manuscript's causality-constrained Lindhard 
 
 The manuscript establishes that the real and imaginary parts of the susceptibility must satisfy the Kramers–Krönig relation as a **hard constraint**, not a post-hoc consistency check. Phase 6 applies the same principle to collective-mode identification:
 
-- The objective function `Re[ε(q, ω)]` is evaluated exclusively through the sinc-quadrature Hilbert transform of the convergent `Im χ^L`, followed by two-component RPA assembly of `ε(q, ω)`.
+- The objective function `Re[ε(q, ω)]` is evaluated exclusively through the Hilbert-transform pathway of §4.4, followed by two-component RPA assembly of `ε(q, ω)`.
 - No Matsubara pole summation, no contour-residue shortcuts, and no ensemble-mixed analytic continuations enter the evaluation path.
 - A located root `ω_p` is accepted only if it lies within a **validated bracket** on the causal frequency axis; otherwise the extractor returns `std::nullopt`.
 
@@ -310,7 +329,7 @@ Collective excitations in the RPA dielectric formalism correspond to poles of th
 at fixed wave vector `q`. The Phase 6 engine therefore reduces dispersion extraction to a one-dimensional root-finding problem in `ω` at each `q`, with the dielectric function supplied by:
 
 ```
-χ^L_e, χ^L_i  ←  evaluate_lindhard (Kramers–Krönig / sinc)
+χ^L_e, χ^L_i  ←  evaluate_lindhard (Kramers–Krönig; Re by F-full at τ>0)
 ε(q, ω)       ←  evaluate_dielectric (two-component RPA determinant)
 ```
 
@@ -337,7 +356,7 @@ The output type `PlasmonState` records:
 
 **Newton–Raphson and all derivative-based root finders are explicitly excluded from the plasmon extraction path.**
 
-Rationale: the sinc-quadrature engine achieves a documented Cauchy principal-value error class of **O(10⁻²⁵⁹)** on the Hilbert transform that pins `Re χ^L`. Numerical differentiation of `Re ε(q, ω)` with respect to `ω` would superimpose finite-difference noise on this pristine objective, destroying the error budget that the manuscript treats as non-negotiable. The chemical-potential solver (`RootFinder.hpp`) retains Newton–Raphson because its target function admits stable analytic derivatives; the dielectric objective does not justify the same assumption at production quadrature order.
+Rationale: production `Re χ^L` is accurate to about binary64 rounding at the tested points (§4.4). Numerical differentiation of `Re ε(q, ω)` with respect to `ω` would add finite-difference noise far above that level. The `10⁻²⁵⁹` bound quoted elsewhere belongs to the sinc benchmark and does not apply here. The chemical-potential solver (`RootFinder.hpp`) retains Newton–Raphson because its target function admits stable analytic derivatives; the dielectric objective does not justify the same assumption at production quadrature order.
 
 Instead, Phase 6 implements **Brent's method** in `core/BrentRootFinder.hpp`:
 
@@ -352,6 +371,8 @@ Properties enforced by design:
 1. **Pure** — `brent_root(f, a, b, policy)` is a free function; no object holds iteration state between calls.
 2. **Deterministic** — fixed bracket, fixed iteration cap, fixed tolerance; identical inputs yield identical outputs.
 3. **Derivative-free** — only evaluations of `f(ω)` are required, each one a full deterministic pass through the Lindhard → RPA stack.
+
+**Minimum-step fix.** Commit `8c8cf8a` also corrected `brent_root`, which was outside the quadrature scope. Its smallest step moved away from the far end of the bracket, so the bracket could fail to close next to a root. The step now goes into the bracket. The tolerance and iteration cap are unchanged. This is a numerical repair and promotes nothing.
 
 The root finder accepts any callable satisfying `BracketedRootFunction` (`f(x) → double`) with a validated sign change on `[ω_low, ω_high]`.
 
@@ -381,7 +402,7 @@ Landau damping is not computed in a separate post-processing pipeline. Once Bren
 \gamma_L(q) \equiv \mathrm{Im}\,\varepsilon(q, \omega_p) .
 \]
 
-Because `Im χ^L` is obtained from the closed-form grand-canonical expression and `Re χ^L` from the Hilbert transform of that imaginary part, the pair `(Re ε, Im ε)` at the root inherits the manuscript's causality constraint by construction. The Landau damping stored in `PlasmonState::landau_damping` is therefore the exact imaginary response at the plasmon pole — not a finite-difference estimate, not a separate Matsubara channel, and not an ensemble-mixed analytic continuation.
+Because `Im χ^L` is obtained from the closed-form grand-canonical expression and `Re χ^L` from the matching Hilbert transform, both parts come from one causal response, up to the locked factor of four in `Im χ` (§4.4). `PlasmonState::landau_damping` is `Im ε` as assembled with that factor — not a finite-difference estimate, not a separate Matsubara channel, and not an ensemble-mixed analytic continuation.
 
 Operationally:
 
@@ -419,4 +440,4 @@ const auto state = PlasmonPoleExtractor::extract(inputs);
 
 ---
 
-*Document version: 1.1 — Phase 6 plasmon pole extraction (`PlasmonPoleExtractor`, `BrentRootFinder`) aligned with `manuscript/two-fermi.tex` causality constraint.*
+*Document version: 1.2 — production `Re χ` synced with the F-full transition (§4.4). 1.1 — Phase 6 plasmon pole extraction (`PlasmonPoleExtractor`, `BrentRootFinder`) aligned with `manuscript/two-fermi.tex` causality constraint.*

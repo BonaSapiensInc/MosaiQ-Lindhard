@@ -7,7 +7,7 @@
 **Dual-pathway theory / CLI:** [`theory.md`](theory.md) · [`usage.md`](usage.md)  
 **Purpose:** Define the deterministic insertion of a **Zeta-RPA** pathway that extends the causality-constrained Lindhard baseline into the strong-coupling regime, without contaminating the audited weak-coupling RPA stack already validated in Phases 3–6.
 
-**Doctrine (absolute).** Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK/sinc pathway remains absolute).
+**Doctrine (absolute).** Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK pathway remains absolute).
 
 **Dual-pathway numbering (manuscript).** Pathway~A = PolyLog-RPA (formal $\mathrm{Li}_s$ definition; scalar CLI live); Pathway~B = LFC–Zeta / Zeta-RPA (production). Zeta-RPA is **retained** as the live multi-component default; PolyLog-RPA is available via `--pathway polylog-rpa --scalar-diagnostic`.
 
@@ -63,7 +63,7 @@ Shared thermodynamic distance $f(\Gamma,r_s,\tau)$; Pathway~A uses $s=f$ while P
 
 The finite-temperature Lindhard engine of MosaiQ-Lindhard establishes an absolute, Kramers–Krönig–compliant bare susceptibility $\chi^L(q,\omega;\tau)$ on the real frequency axis. That baseline is necessary but not sufficient for dense plasmas: at large plasma coupling $\Gamma$ (or metallic $r_s$ deep in the strongly interacting sector), the bare Coulomb bubble resummed by ordinary RPA fails to encode exchange–correlation vertex structure.
 
-**Zeta-RPA** is the Pontifex answer to that failure mode. It constructs a *scalar, single-component* response correction whose analytic skeleton is tied to the Riemann zeta function $\zeta(s)$—evaluated by the deterministic Borwein algorithm—and whose dynamical content remains anchored to the same sinc-quadrature Lindhard imaginary part that already governs causality. Standard RPA is not “patched”; it is **bypassed by explicit policy** when the thermodynamic state enters a declared strong-coupling window.
+**Zeta-RPA** is the Pontifex answer to that failure mode. It constructs a *scalar, single-component* response correction whose analytic skeleton is tied to the Riemann zeta function $\zeta(s)$—evaluated by the deterministic Borwein algorithm—and whose dynamical content remains anchored to the same closed-form Lindhard imaginary part that already governs causality. Standard RPA is not “patched”; it is **bypassed by explicit policy** when the thermodynamic state enters a declared strong-coupling window.
 
 Design priorities, inherited and extended from the parent architecture:
 
@@ -71,7 +71,7 @@ Design priorities, inherited and extended from the parent architecture:
 2. **Type-safe physics** — wave vectors, frequencies, reduced temperatures, and coupling parameters remain distinct strong types; dimensional aliasing remains a compile error.
 3. **Zero hidden state** — Zeta-RPA evaluation is a pure function of immutable inputs; no process-global caches, no silent fallback to standard RPA.
 4. **Traceability** — every Zeta-RPA curve intended for the manuscript must be reproducible from a single CLI or CTest invocation with pinned $(r_s, T, \Gamma)$ (or equivalent) and a documented Borwein depth $N$.
-5. **Causality inviolability** — $\Re\chi^L$ continues to be obtained solely from the Hilbert / sinc pathway of $\Im\chi^L$. Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK/sinc pathway remains absolute). It must never resurrect Matsubara pole sums, contour residues, or ensemble-mixed analytic continuations.
+5. **Causality inviolability** — $\Re\chi^L$ continues to be obtained solely from the Hilbert pathway of $\Im\chi^L$, evaluated by F-full at $\tau>0$ ([architecture §4.4](simulator_architecture.md#44-production-re-χ-pathway)). Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK pathway remains absolute). It must never resurrect Matsubara pole sums, contour residues, or ensemble-mixed analytic continuations.
 
 ---
 
@@ -580,7 +580,7 @@ struct ZetaRpaMatrixResult {
 
 1. **Algebraic continuity:** $W_\zeta^{st}\to 1$ ⇒ bit-stable match to undressed two-component RPA.
 2. **Species asymmetry:** Independent $\Gamma_e$, $\Gamma_i$ on diagonals; arithmetic-mean $\Gamma_{ei}$ on the cross channel.
-3. **Causality inviolability:** $\chi^L$ remains the KK/sinc Lindhard input; only the interaction ladder is dressed.
+3. **Causality inviolability:** $\chi^L$ remains the KK Lindhard input; only the interaction ladder is dressed.
 4. **Versioned switch:** Production default is multi-component ZetaRPA; `StandardRPA` is explicit legacy.
 5. **Dependency direction:** Matrix may call scalar `evaluate_zeta_weight`; scalar must never depend on matrix types.
 6. **Extractor:** Two-component `PlasmonPoleExtractor` still consumes undressed $\varepsilon$ unless a future overload supplies $\varepsilon^\zeta$; scalar Zeta poles remain Phase Z2.
@@ -597,14 +597,14 @@ RiemannZetaBorwein  →  ZetaRPA (scalar)  →  ZetaRPA (matrix)
 
 | Manuscript / doctrine element | Zeta-RPA module |
 |------------------------------|-----------------|
-| Section IV — KK / sinc Lindhard | Upstream, inviolable input |
+| Section IV — KK Lindhard | Upstream, inviolable input |
 | Finite-$T$ regularization of static $\chi^L$ | Prerequisite narrative for introducing analytic dressing |
 | Strong-coupling / vertex-corrected RPA (forward look in main text) | `engine/ZetaRPA` |
 | Riemann zeta (Edwards; appendix zeta identities) | `core/RiemannZetaBorwein` |
 | Appendices F–G anti-patterns | Remain unimplemented; Zeta-RPA must not revive them |
-| Stratonovich / reverse-Dedekind excision | Inherited automatically via Lindhard; not re-coded in Zeta-RPA |
+| Closed-form Fermi step and F-full remainder | Inherited automatically via Lindhard; not re-coded in Zeta-RPA |
 
-**Doctrine sentence.** Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK/sinc pathway remains absolute).
+**Doctrine sentence.** Zeta-RPA is permitted to dress the interaction ladder; it is forbidden to renegotiate causality (KK pathway remains absolute).
 
 ---
 

@@ -72,7 +72,7 @@ The pathways are therefore joined by **asymptotic projection**, not by claiming 
 
 ```mermaid
 flowchart LR
-  chiL["χᴸ (KK / sinc)"] --> A["Pathway A<br/>PolyLog-RPA<br/>χ = χᴸ Liₛ(vχᴸ)"]
+  chiL["χᴸ (KK)"] --> A["Pathway A<br/>PolyLog-RPA<br/>χ = χᴸ Liₛ(vχᴸ)"]
   chiL --> B["Pathway B<br/>LFC–Zeta<br/>χ = χᴸ / (1 − W_ζ v χᴸ)"]
   A -->|"x → 1 : Liₛ → ζ(s)"| Bridge["Asymptotic bridge<br/>s = 1 + f"]
   Bridge -->|"motivates W_ζ(ζ)"| B
@@ -82,7 +82,7 @@ flowchart LR
 
 ## Causality doctrine (unchanged)
 
-Both pathways may dress the interaction ladder. **Neither** may renegotiate $\Im\chi^L$ or replace the Hilbert/sinc construction of $\Re\chi^L$. No Matsubara pole sums.
+Both pathways may dress the interaction ladder. **Neither** may renegotiate $\Im\chi^L$ or replace the Hilbert construction of $\Re\chi^L$. No Matsubara pole sums. At $\tau>0$ that construction is evaluated by F-full, not by the former sinc sum ([architecture §4.4](simulator_architecture.md#44-production-re-χ-pathway)).
 
 ---
 
