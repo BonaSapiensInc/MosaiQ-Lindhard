@@ -10,18 +10,22 @@
 # * Contact: kim.ingee@bonasapiens.com
 # ==========================================================================
 
-"""Three-way scalar plasmon cross-check: Standard RPA vs Pathway A vs Pathway B.
+"""Scalar plasmon dispersion: Standard RPA vs Pathway B (Zeta-RPA).
 
 Reads ``output/output_zeta_rpa_dispersion.dat`` from:
 
     ./simulator/build/mosaiq_simulator --scalar-diagnostic --gamma GAMMA r_s T_kelvin
 
 Columns:
-  q  omega_RPA  omega_PolyLog  omega_Zeta
-     ImEps_RPA  ImEps_PolyLog  ImEps_Zeta  BohmGross
+  q  omega_RPA  omega_Zeta  ImEps_RPA  ImEps_Zeta  BohmGross
+  (older 8-column tables also hold PolyLog columns, which are ignored)
+
+Pathway A (PolyLog-RPA) zeros are not plasmons and are not drawn by default. With
+``--polylog-dat output/output_polylog_rpa_roots.dat`` they are added as unconnected markers,
+labelled as zeros. That needs ``--out``, so they cannot reach the tracked figure.
 
 Two-panel layout:
-  (a) Dispersion ω̄_p(q̄): Bohm–Gross, RPA, PolyLog-RPA, Zeta-RPA
+  (a) Dispersion ω̄_p(q̄): Bohm–Gross, RPA, Zeta-RPA
   (b) |Im ε| at each pathway pole (log scale)
 """
 
@@ -126,8 +130,6 @@ def load_dispersion(
     np.ndarray,
     np.ndarray,
     np.ndarray,
-    np.ndarray,
-    np.ndarray,
 ]:
     if not path.is_file():
         raise SystemExit(
@@ -138,35 +140,26 @@ def load_dispersion(
         )
 
     table = np.loadtxt(path, comments="#")
-    if table.ndim != 2 or table.shape[1] < 8:
-        raise SystemExit(
-            f"Error: expected ≥8 columns (3-way dispersion) in {path}, got shape {table.shape}"
-        )
+    if table.ndim != 2 or table.shape[1] not in (6, 8):
+        raise SystemExit(f"Error: expected 6 columns in {path}, got shape {table.shape}")
 
-    q = table[:, 0]
-    omega_rpa = table[:, 1]
-    omega_polylog = table[:, 2]
-    omega_zeta = table[:, 3]
-    im_rpa = table[:, 4]
-    im_polylog = table[:, 5]
-    im_zeta = table[:, 6]
-    bohm_gross = table[:, 7]
-    return (
-        q,
-        omega_rpa,
-        omega_polylog,
-        omega_zeta,
-        im_rpa,
-        im_polylog,
-        im_zeta,
-        bohm_gross,
-    )
+    # Older tables: q w_RPA w_PolyLog w_Zeta Im_RPA Im_PolyLog Im_Zeta BohmGross.
+    columns = range(6) if table.shape[1] == 6 else (0, 1, 3, 4, 6, 7)
+    q, omega_rpa, omega_zeta, im_rpa, im_zeta, bohm_gross = (table[:, c] for c in columns)
+    return q, omega_rpa, omega_zeta, im_rpa, im_zeta, bohm_gross
+
+
+def load_polylog_zeros(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """q, omega and |Im eps| of each PolyLog zero. The last column is a text status."""
+    if not path.is_file():
+        raise SystemExit(f"Error: data file not found: {path}")
+    table = np.loadtxt(path, comments="#", usecols=(0, 1, 2), ndmin=2)
+    return table[:, 0], table[:, 1], np.abs(table[:, 2])
 
 
 def compute_display_bounds(
     q: np.ndarray,
     omega_rpa: np.ndarray,
-    omega_polylog: np.ndarray,
     omega_zeta: np.ndarray,
     bohm_gross: np.ndarray,
     q_max_cap: float = PANEL_Q_MAX_CAP,
@@ -176,7 +169,6 @@ def compute_display_bounds(
         & (q <= q_max_cap)
         & (
             np.isfinite(omega_rpa)
-            | np.isfinite(omega_polylog)
             | np.isfinite(omega_zeta)
             | np.isfinite(bohm_gross)
         )
@@ -186,7 +178,7 @@ def compute_display_bounds(
 
     q_hi = min(q_max_cap, snap_ceiling(float(np.max(q[active])), PANEL_Q_SNAP))
     stacks = []
-    for series in (omega_rpa, omega_polylog, omega_zeta, bohm_gross):
+    for series in (omega_rpa, omega_zeta, bohm_gross):
         vals = series[active]
         stacks.append(vals[np.isfinite(vals)])
     omega_stack = np.concatenate(stacks) if any(s.size for s in stacks) else np.array([])
@@ -223,10 +215,8 @@ def plot_series(
 def plot_comparison(
     q: np.ndarray,
     omega_rpa: np.ndarray,
-    omega_polylog: np.ndarray,
     omega_zeta: np.ndarray,
     im_rpa: np.ndarray,
-    im_polylog: np.ndarray,
     im_zeta: np.ndarray,
     bohm_gross: np.ndarray,
     display_bounds: tuple[float, float, float, float],
@@ -234,6 +224,7 @@ def plot_comparison(
     rs: float | None,
     t_kelvin: float | None,
     gamma: float | None,
+    polylog_zeros: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
 ) -> Figure:
     configure_matplotlib()
 
@@ -259,14 +250,11 @@ def plot_comparison(
         zorder=3,
     )
     plot_series(ax_top, q_view, omega_rpa[q_mask], color=COLOR_RPA, linewidth=2.0, zorder=4)
-    plot_series(
-        ax_top, q_view, omega_polylog[q_mask], color=COLOR_POLYLOG, linewidth=2.1, zorder=5
-    )
     plot_series(ax_top, q_view, omega_zeta[q_mask], color=COLOR_ZETA, linewidth=2.2, zorder=6)
 
-    # Soft band where RPA roots vanish while either dressed pathway persists.
+    # Soft band where RPA roots vanish while Zeta-RPA persists.
     rpa_ok = np.isfinite(omega_rpa[q_mask])
-    dressed_ok = np.isfinite(omega_polylog[q_mask]) | np.isfinite(omega_zeta[q_mask])
+    dressed_ok = np.isfinite(omega_zeta[q_mask])
     if np.any(rpa_ok) and np.any(dressed_ok & ~rpa_ok):
         q_last_rpa = float(np.max(q_view[rpa_ok]))
         ax_top.axvspan(
@@ -295,15 +283,20 @@ def plot_comparison(
     legend_handles = [
         Line2D([0], [0], color=COLOR_BOHM_GROSS, linewidth=1.8, linestyle="--"),
         Line2D([0], [0], color=COLOR_RPA, linewidth=2.0),
-        Line2D([0], [0], color=COLOR_POLYLOG, linewidth=2.1),
         Line2D([0], [0], color=COLOR_ZETA, linewidth=2.2),
     ]
     legend_labels = [
         "Bohm--Gross",
         r"Standard RPA $\mathrm{Re}\,\varepsilon=0$",
-        r"Pathway A (PolyLog) $\mathrm{Re}\,\varepsilon^{(s)}=0$",
         r"Pathway B (Zeta) $\mathrm{Re}\,\varepsilon^\zeta=0$",
     ]
+    if polylog_zeros is not None:
+        marker = {"color": COLOR_POLYLOG, "linestyle": "none", "marker": "x", "markersize": 4}
+        zero_q, zero_omega, zero_im = polylog_zeros
+        ax_top.plot(zero_q, zero_omega, zorder=5, **marker)
+        ax_bottom.plot(zero_q, np.where(zero_im > 0.0, zero_im, np.nan), zorder=4, **marker)
+        legend_handles.append(Line2D([0], [0], **marker))
+        legend_labels.append(r"PolyLog $\mathrm{Re}\,\varepsilon^{(s)}=0$, not a plasmon")
 
     legend = ax_top.legend(
         legend_handles,
@@ -348,14 +341,6 @@ def plot_comparison(
         ax_bottom, q_view, abs_im(im_rpa)[q_mask], color=COLOR_RPA, linewidth=2.0, zorder=3
     )
     plot_series(
-        ax_bottom,
-        q_view,
-        abs_im(im_polylog)[q_mask],
-        color=COLOR_POLYLOG,
-        linewidth=2.1,
-        zorder=4,
-    )
-    plot_series(
         ax_bottom, q_view, abs_im(im_zeta)[q_mask], color=COLOR_ZETA, linewidth=2.2, zorder=5
     )
 
@@ -369,12 +354,10 @@ def plot_comparison(
     ax_bottom.legend(
         [
             Line2D([0], [0], color=COLOR_RPA, linewidth=2.0),
-            Line2D([0], [0], color=COLOR_POLYLOG, linewidth=2.1),
             Line2D([0], [0], color=COLOR_ZETA, linewidth=2.2),
         ],
         [
             r"$|\Im\varepsilon^{\mathrm{RPA}}|$",
-            r"$|\Im\varepsilon^{(s)}|$ (PolyLog)",
             r"$|\Im\varepsilon^\zeta|$ (Zeta)",
         ],
         loc="upper right",
@@ -415,7 +398,7 @@ def plot_comparison(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Plot 3-way scalar plasmon cross-check (RPA / PolyLog / Zeta)."
+        description="Plot the scalar plasmon dispersion (RPA / Zeta)."
     )
     parser.add_argument(
         "--dat",
@@ -430,41 +413,46 @@ def main(argv: list[str] | None = None) -> int:
         help="optional output PDF path (default: output/pathway_ab_comparison.pdf)",
     )
     parser.add_argument(
+        "--polylog-dat",
+        type=Path,
+        default=None,
+        help="also mark PolyLog zeros of Re eps from this file (not plasmons; needs --out)",
+    )
+    parser.add_argument(
         "--q-max",
         type=float,
         default=PANEL_Q_MAX_CAP,
         help=f"display q ceiling (default: {PANEL_Q_MAX_CAP})",
     )
     args = parser.parse_args(argv)
+    if args.polylog_dat is not None and args.out is None:
+        parser.error("--polylog-dat needs --out, so PolyLog stays out of the tracked figure")
 
     (
         q,
         omega_rpa,
-        omega_polylog,
         omega_zeta,
         im_rpa,
-        im_polylog,
         im_zeta,
         bohm_gross,
     ) = load_dispersion(args.dat)
     rs, t_kelvin, gamma = parse_run_metadata(args.dat)
     bounds = compute_display_bounds(
-        q, omega_rpa, omega_polylog, omega_zeta, bohm_gross, args.q_max
+        q, omega_rpa, omega_zeta, bohm_gross, args.q_max
     )
 
     fig = plot_comparison(
         q,
         omega_rpa,
-        omega_polylog,
         omega_zeta,
         im_rpa,
-        im_polylog,
         im_zeta,
         bohm_gross,
         bounds,
         rs=rs,
         t_kelvin=t_kelvin,
         gamma=gamma,
+        polylog_zeros=load_polylog_zeros(args.polylog_dat) if args.polylog_dat else None,
     )
 
     if args.out is not None:
@@ -489,11 +477,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Also wrote {legacy_out}")
 
     n_rpa = int(np.sum(np.isfinite(omega_rpa)))
-    n_pl = int(np.sum(np.isfinite(omega_polylog)))
     n_zeta = int(np.sum(np.isfinite(omega_zeta)))
     print(f"Loaded {q.size} q points from {args.dat}")
     print(f"  r_s={rs}  T={t_kelvin} K  Gamma={gamma}")
-    print(f"  roots: RPA={n_rpa}  PolyLog={n_pl}  Zeta={n_zeta}")
+    print(f"  roots: RPA={n_rpa}  Zeta={n_zeta}")
     print(f"Saved {saved_path}")
     return 0
 

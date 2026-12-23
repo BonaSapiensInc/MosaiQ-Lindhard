@@ -10,14 +10,18 @@
 
 #include "core/Concepts.hpp"
 #include "engine/Lindhard.hpp"
+#include "engine/PolyLogDiagnostic.hpp"
 #include "engine/PolyLogRPA.hpp"
 #include "engine/RPA.hpp"
+#include "engine/StructureFactor.hpp"
 #include "engine/ZetaRPA.hpp"
 
 #include <cassert>
 #include <cmath>
 #include <complex>
 #include <iostream>
+#include <limits>
+#include <utility>
 
 namespace {
 
@@ -103,6 +107,69 @@ void test_finite_s_finite_result()
     std::cout << "Finite-s PolyLog evaluation OK (s=" << pl->s_parameter << ").\n";
 }
 
+void test_root_status_order()
+{
+    using enum PolyLogRootStatus;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    PolyLogRootRow row;
+    assert(classify_polylog_root(row) == NoRoot);
+
+    row.omega = 1.0;
+    row.upward_zeros = 1;
+    row.width_over_omega = 0.05;
+    row.omega_over_plasma = 1.0;
+    row.evaluator_error = 0.005;
+    assert(classify_polylog_root(row) == ChecksPassed);
+
+    // Break the checks from last to first. The earliest failed check is the one reported.
+    row.omega_over_plasma = 0.89;
+    assert(classify_polylog_root(row) == BelowPlasmaFrequency);
+    row.width_over_omega = 0.11;
+    assert(classify_polylog_root(row) == StronglyDamped);
+    row.upward_zeros = 2;
+    assert(classify_polylog_root(row) == MultipleZeros);
+    row.evaluator_error = 0.011;
+    assert(classify_polylog_root(row) == EvaluatorUnverified);
+    row.evaluator_error = nan;  // no reference counts as unverified
+    assert(classify_polylog_root(row) == EvaluatorUnverified);
+    std::cout << "PolyLog root status order OK.\n";
+}
+
+[[nodiscard]] PolyLogRootRow row_at(double rs, double T_kelvin, double q)
+{
+    PlasmaContext plasma{};
+    assert(build_plasma_context(rs, T_kelvin, plasma));
+    const PlasmonPoleZetaInputs<> inputs{
+        .q = WaveVector<>{q},
+        .tau = plasma.electron.tau,
+        .gamma = plasma.electron.gamma,
+        .bare_potential = reduced_coulomb_potentials(q, plasma).v_ee,
+        .wigner_seitz_radius = rs,
+        .regime = {.rs = rs,
+                   .gamma_plasma = plasma_coupling_from_kelvin(rs, T_kelvin),
+                   .tau = plasma.electron.tau.raw()},
+    };
+    const double plasma_frequency =
+        std::sqrt(4.0 * constants::pi * plasma.n) / plasma.electron.E_F;
+    PlasmonPolePolicy<> policy{};
+    policy.bracket.scan_ceiling_factor = 8.0;
+    return diagnose_polylog_root(inputs, plasma_frequency, policy);
+}
+
+/// The evaluator is wrong next to the cut (small q) and at small s, and right elsewhere.
+void test_unverified_roots_are_flagged()
+{
+    for (const auto& [rs, T_kelvin] : {std::pair{1.0, 1.0e4}, {2.0, 1.0e4}, {2.0, 1.0e5}}) {
+        const PolyLogRootRow row = row_at(rs, T_kelvin, 0.1);
+        assert(std::isfinite(row.omega));
+        assert(row.status == PolyLogRootStatus::EvaluatorUnverified);
+    }
+    const PolyLogRootRow verified = row_at(1.0, 1.0e4, 1.0);
+    assert(verified.evaluator_error < 1.0e-6);
+    assert(verified.status != PolyLogRootStatus::EvaluatorUnverified);
+    std::cout << "PolyLog unverified roots flagged OK.\n";
+}
+
 }  // namespace
 
 int main()
@@ -110,6 +177,8 @@ int main()
     test_pathway_keeps_polylog();
     test_weak_coupling_recovers_rpa();
     test_finite_s_finite_result();
+    test_root_status_order();
+    test_unverified_roots_are_flagged();
     std::cout << "All PolyLog-RPA tests passed.\n";
     return 0;
 }

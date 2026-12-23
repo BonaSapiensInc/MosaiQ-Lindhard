@@ -11,6 +11,7 @@
 #include "core/Concepts.hpp"
 #include "engine/Lindhard.hpp"
 #include "engine/PlasmonPoleExtractor.hpp"
+#include "engine/PolyLogDiagnostic.hpp"
 #include "engine/PolyLogRPA.hpp"
 #include "engine/RPA.hpp"
 #include "engine/StructureFactor.hpp"
@@ -41,6 +42,7 @@ inline constexpr const char* dispersion_filename = "output_plasmon_dispersion.da
 inline constexpr const char* static_sq_gamma_filename = "output_Sq_gamma.dat";
 inline constexpr const char* zeta_scalar_filename = "output_zeta_rpa_scalar.dat";
 inline constexpr const char* zeta_dispersion_filename = "output_zeta_rpa_dispersion.dat";
+inline constexpr const char* polylog_roots_filename = "output_polylog_rpa_roots.dat";
 
 [[nodiscard]] const char* pathway_label(ResponsePathway pathway) noexcept
 {
@@ -98,7 +100,9 @@ void print_usage(const char* program)
               << static_omega_step << ")\n"
               << "  --q-max   upper q̄ for gamma-sweep grid (default " << default_q_max << ")\n"
               << "  --scalar-diagnostic  write scalar Zeta/PolyLog-RPA grids (opt-in; does not "
-                 "replace S(q,ω))\n"
+                 "replace S(q,ω)).\n"
+              << "            PolyLog roots need --pathway polylog-rpa as well, and go to\n"
+              << "            " << output_directory << '/' << polylog_roots_filename << "\n"
               << "  gamma     plasma coupling parameter Gamma (Eq. plasma-coupling-parameter-Hartree)\n";
 }
 
@@ -116,6 +120,20 @@ void print_pathway_header(ResponsePathway pathway, bool strong_coupling) noexcep
     } else {
         std::cerr << " (production multi-component Zeta-RPA; W_ζ → 1 at weak Γ)\n";
     }
+}
+
+[[nodiscard]] bool has_neutrality_flag(ResponsePathway pathway) noexcept
+{
+    return pathway == ResponsePathway::ZetaRPA ||
+           pathway == ResponsePathway::ZetaRPA_Experimental;
+}
+
+void write_neutrality_header(std::ostream& out)
+{
+    out << "# non_neutral = 1: the ZetaRPA channel weights break charge neutrality at this q\n"
+        << "#   (their leftover 1/q^4 term exceeds " << std::defaultfloat
+        << zeta_neutrality_share_max << " of static epsilon). Values are not changed.\n"
+        << std::scientific;
 }
 
 [[nodiscard]] std::size_t grid_node_count(double min_val, double max_val, double step) noexcept
@@ -320,7 +338,12 @@ int run_standard_mode(double rs,
     structure_factor_output << "# omega column: electron reduced units [E_F/e/hbar]\n";
     structure_factor_output << "# S_ei uses tau_e (electron thermal reference)\n";
     structure_factor_output << "# DOS-restored susceptibilities; core columns unchanged for plots\n";
-    structure_factor_output << "# columns: q omega Im(chi_ee) S_ee Im(chi_ii) S_ii Im(chi_ei) S_ei\n";
+    const bool flag_neutrality = has_neutrality_flag(pathway);
+    if (flag_neutrality) {
+        write_neutrality_header(structure_factor_output);
+    }
+    structure_factor_output << "# columns: q omega Im(chi_ee) S_ee Im(chi_ii) S_ii Im(chi_ei) S_ei"
+                            << (flag_neutrality ? " non_neutral\n" : "\n");
 
     dispersion_output << "# MosaiQ-Lindhard CLI — plasmon dispersion Re[epsilon]=0 trajectory\n";
     write_run_header(dispersion_output, rs, T_kelvin, plasma);
@@ -357,8 +380,13 @@ int run_standard_mode(double rs,
               << " x " << structure_factor_omega_nodes << " (q, omega) grid...\n";
 
     std::size_t rows_written = 0;
+    std::size_t scanned_q = 0;
+    std::size_t flagged_q = 0;
     for (double q = default_q_min; q <= dynamic_sq_q_max + 0.5 * default_q_step;
          q += default_q_step) {
+        const bool non_neutral = flag_neutrality && zeta_breaks_neutrality(q, plasma, pathway);
+        ++scanned_q;
+        flagged_q += non_neutral ? 1 : 0;
         for (double omega_e = default_omega_min;
              omega_e <= export_omega_max + 0.5 * default_omega_step;
              omega_e += default_omega_step) {
@@ -382,7 +410,11 @@ int run_standard_mode(double rs,
             structure_factor_output << q << ' ' << omega_e << ' '
                                     << rpa.chi_ee.imag() << ' ' << S_ee << ' '
                                     << rpa.chi_ii.imag() << ' ' << S_ii << ' '
-                                    << rpa.chi_ei.imag() << ' ' << S_ei << '\n';
+                                    << rpa.chi_ei.imag() << ' ' << S_ei;
+            if (flag_neutrality) {
+                structure_factor_output << ' ' << (non_neutral ? 1 : 0);
+            }
+            structure_factor_output << '\n';
             ++rows_written;
         }
     }
@@ -392,6 +424,10 @@ int run_standard_mode(double rs,
         return EXIT_FAILURE;
     }
 
+    if (flagged_q > 0) {
+        std::cerr << "Warning: ZetaRPA is not charge-neutral at " << flagged_q << " of "
+                  << scanned_q << " q points (non_neutral = 1).\n";
+    }
     if (dispersion_roots == 0) {
         std::cerr << "Warning: no plasmon roots were extracted on the q grid.\n";
     }
@@ -455,6 +491,10 @@ int run_gamma_sweep_mode(double rs,
                << static_omega_max << ", kinematic ω̄_max), step " << omega_step << '\n';
     }
     output << "# q_max = " << q_max << '\n';
+    const bool flag_neutrality = has_neutrality_flag(pathway);
+    if (flag_neutrality) {
+        write_neutrality_header(output);
+    }
     output << std::scientific << std::setprecision(12);
 
     std::size_t blocks_written = 0;
@@ -469,7 +509,8 @@ int run_gamma_sweep_mode(double rs,
         output << '\n';
         output << "# Gamma = " << std::fixed << std::setprecision(6) << gamma
                << ", T = " << T_kelvin << " K, r_s = " << rs << '\n';
-        output << "# columns: q_bar S_ee(q) S_ii(q) S_ei(q)\n";
+        output << "# columns: q_bar S_ee(q) S_ii(q) S_ei(q)"
+               << (flag_neutrality ? " non_neutral\n" : "\n");
 
         std::cerr << "Integrating static structure factors for Gamma = " << gamma
                   << " (T = " << T_kelvin << " K)...\n";
@@ -479,6 +520,7 @@ int run_gamma_sweep_mode(double rs,
         }
 
         std::size_t rows_written = 0;
+        std::size_t flagged_rows = 0;
         for (double q = default_q_min; q <= q_max + 0.5 * default_q_step;
              q += default_q_step) {
             std::cout << "\r  [Progress] Calculating q_bar = " << std::fixed << std::setprecision(2)
@@ -499,7 +541,13 @@ int run_gamma_sweep_mode(double rs,
 
             output << std::fixed << std::setprecision(6) << q << ' '
                    << std::scientific << std::setprecision(12) << static_sq.S_ee << ' '
-                   << static_sq.S_ii << ' ' << static_sq.S_ei << '\n';
+                   << static_sq.S_ii << ' ' << static_sq.S_ei;
+            if (flag_neutrality) {
+                const bool non_neutral = zeta_breaks_neutrality(q, plasma, pathway);
+                flagged_rows += non_neutral ? 1 : 0;
+                output << ' ' << (non_neutral ? 1 : 0);
+            }
+            output << '\n';
             output.flush();
             ++rows_written;
         }
@@ -513,6 +561,10 @@ int run_gamma_sweep_mode(double rs,
         }
 
         std::cerr << "  Wrote " << rows_written << " q points.\n";
+        if (flagged_rows > 0) {
+            std::cerr << "  Warning: ZetaRPA is not charge-neutral at " << flagged_rows
+                      << " of them (non_neutral = 1).\n";
+        }
         ++blocks_written;
     }
 
@@ -595,28 +647,54 @@ int run_gamma_sweep_mode(double rs,
     pole_policy.bracket.scan_ceiling_factor = 8.0;
 
     dispersion_out
-        << "# MosaiQ-Lindhard CLI — scalar 3-way plasmon comparison "
-           "(StandardRPA / PolyLog-RPA / Zeta-RPA)\n";
+        << "# MosaiQ-Lindhard CLI — scalar plasmon comparison (StandardRPA / Zeta-RPA)\n";
     dispersion_out << "# RequestedPathway = " << pathway_label(selected)
-                   << " (chi-grid export only; dispersion always extracts all three)\n";
+                   << " (chi-grid export only; dispersion always extracts both)\n";
     write_run_header(dispersion_out, rs, T_kelvin, plasma);
     dispersion_out << "# Gamma_plasma = " << std::scientific << std::setprecision(12)
                     << gamma_plasma << '\n';
     dispersion_out << "# omega columns: electron reduced units [E_F/hbar]\n";
     dispersion_out << "# ImEps evaluated at each pathway's extracted pole (NaN if no root)\n";
     dispersion_out << "# bohm_gross_estimate: long-wavelength Bohm-Gross anchor (same units)\n";
-    dispersion_out << "# columns: q omega_RPA omega_PolyLog omega_Zeta "
-                      "ImEps_RPA ImEps_PolyLog ImEps_Zeta BohmGross\n";
+    dispersion_out << "# columns: q omega_RPA omega_Zeta ImEps_RPA ImEps_Zeta BohmGross\n";
+
+    // PolyLog zeros are not plasmons, so they get their own file and only on explicit request.
+    const std::filesystem::path polylog_path = output_dir / polylog_roots_filename;
+    std::ofstream polylog_out;
+    if (use_polylog) {
+        polylog_out.open(polylog_path);
+        if (!polylog_out) {
+            std::cerr << "Error: cannot open " << polylog_path << " for writing.\n";
+            return EXIT_FAILURE;
+        }
+        polylog_out << "# MosaiQ-Lindhard CLI — PolyLog-RPA zeros of Re[epsilon]. "
+                       "Diagnostic only, not plasmons.\n";
+        write_run_header(polylog_out, rs, T_kelvin, plasma);
+        polylog_out << "# Gamma_plasma = " << gamma_plasma << '\n';
+        polylog_out << "# omega column: electron reduced units [E_F/hbar]\n"
+                       "# status: first failed check, in this order\n"
+                       "#   no_root                 no zero found\n"
+                       "#   evaluator_unverified    Li_s not confirmed within 1% (evaluator_error)\n"
+                       "#   multiple_zeros          upward_zeros is not 1\n"
+                       "#   strongly_damped         width_over_omega > 0.1\n"
+                       "#   below_plasma_frequency  omega_over_omega_p < 0.9\n"
+                       "#   checks_passed           still not a plasmon label. For s >= 1, epsilon\n"
+                       "#                           has no zero at all\n"
+                       "# columns: q omega_root ImEps upward_zeros width_over_omega "
+                       "omega_over_omega_p s evaluator_error status\n";
+    }
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
     std::size_t rows = 0;
     std::size_t finite_ok = 0;
     std::size_t rpa_roots = 0;
+    std::size_t polylog_rows = 0;
     std::size_t polylog_roots = 0;
+    std::size_t polylog_passed = 0;
     std::size_t zeta_roots = 0;
     const std::size_t total_q = grid_node_count(default_q_min, default_q_max, default_q_step);
 
-    std::cerr << "Tracing scalar RPA / PolyLog / Zeta plasmon comparison over " << total_q
+    std::cerr << "Tracing scalar RPA / Zeta plasmon comparison over " << total_q
               << " q points...\n";
 
     for (double q = default_q_min; q <= default_q_max + 0.5 * default_q_step; q += default_q_step) {
@@ -638,41 +716,50 @@ int run_gamma_sweep_mode(double rs,
         PlasmonPoleZetaInputs<> rpa_pole = base_pole;
         rpa_pole.pathway = ResponsePathway::StandardRPA;
 
-        PlasmonPoleZetaInputs<> polylog_pole = base_pole;
-        polylog_pole.pathway = ResponsePathway::PolyLogRPA;
-
         PlasmonPoleZetaInputs<> zeta_pole = base_pole;
         zeta_pole.pathway = ResponsePathway::ZetaRPA;
 
         const auto rpa_state = PlasmonPoleExtractor::extract(rpa_pole, pole_policy);
-        const auto polylog_state = PlasmonPoleExtractor::extract(polylog_pole, pole_policy);
         const auto zeta_state = PlasmonPoleExtractor::extract(zeta_pole, pole_policy);
 
         const double omega_rpa = rpa_state ? rpa_state->omega_raw() : nan;
-        const double omega_polylog = polylog_state ? polylog_state->omega_raw() : nan;
         const double omega_zeta = zeta_state ? zeta_state->omega_raw() : nan;
         const double im_rpa = rpa_state ? rpa_state->landau_damping : nan;
-        const double im_polylog = polylog_state ? polylog_state->landau_damping : nan;
         const double im_zeta = zeta_state ? zeta_state->landau_damping : nan;
 
         if (rpa_state) {
             ++rpa_roots;
         }
-        if (polylog_state) {
-            ++polylog_roots;
-        }
         if (zeta_state) {
             ++zeta_roots;
         }
 
-        dispersion_out << q << ' ' << omega_rpa << ' ' << omega_polylog << ' ' << omega_zeta << ' '
-                       << im_rpa << ' ' << im_polylog << ' ' << im_zeta << ' ' << bohm_gross
-                       << '\n';
+        dispersion_out << q << ' ' << omega_rpa << ' ' << omega_zeta << ' ' << im_rpa << ' '
+                       << im_zeta << ' ' << bohm_gross << '\n';
+
+        if (use_polylog) {
+            const double softened = q * q / (q * q + coulomb_softening * coulomb_softening);
+            const double plasma_frequency =
+                std::sqrt(4.0 * constants::pi * plasma.n * softened) / plasma.electron.E_F;
+            const PolyLogRootRow row =
+                diagnose_polylog_root(base_pole, plasma_frequency, pole_policy);
+            ++polylog_rows;
+            polylog_roots += row.status != PolyLogRootStatus::NoRoot ? 1 : 0;
+            polylog_passed += row.status == PolyLogRootStatus::ChecksPassed ? 1 : 0;
+            polylog_out << q << ' ' << row.omega << ' ' << row.im_epsilon << ' '
+                        << row.upward_zeros << ' ' << row.width_over_omega << ' '
+                        << row.omega_over_plasma << ' ' << row.s_parameter << ' '
+                        << row.evaluator_error << ' ' << polylog_root_status_name(row.status)
+                        << '\n';
+        }
     }
 
     std::cerr << "  Scalar RPA roots:     " << rpa_roots << " / " << total_q << '\n';
-    std::cerr << "  PolyLog-RPA roots:    " << polylog_roots << " / " << total_q << '\n';
     std::cerr << "  Zeta-RPA roots:       " << zeta_roots << " / " << total_q << '\n';
+    if (use_polylog) {
+        std::cerr << "  PolyLog zeros (not plasmons): " << polylog_roots << " / " << polylog_rows << ", "
+                  << polylog_passed << " pass every check\n";
+    }
 
     for (double q = default_q_min; q <= 4.0 + 0.5 * default_q_step; q += default_q_step) {
         const double v = reduced_coulomb_potentials(q, plasma).v_ee;
@@ -741,16 +828,18 @@ int run_gamma_sweep_mode(double rs,
         return EXIT_FAILURE;
     }
 
-    if (rpa_roots == 0 && polylog_roots == 0 && zeta_roots == 0) {
-        std::cerr << "Warning: no scalar plasmon roots were extracted on the q grid "
-                     "(RPA/PolyLog/Zeta).\n";
+    if (rpa_roots == 0 && zeta_roots == 0) {
+        std::cerr << "Warning: no scalar plasmon roots were extracted on the q grid (RPA/Zeta).\n";
     }
 
     std::cout << "Wrote " << rows << " rows to " << out_path << " (" << finite_ok
               << " fully finite)\n";
     std::cout << "Wrote " << total_q << " dispersion rows to " << dispersion_path << " ("
-              << rpa_roots << " RPA / " << polylog_roots << " PolyLog / " << zeta_roots
-              << " Zeta roots)\n";
+              << rpa_roots << " RPA / " << zeta_roots << " Zeta roots)\n";
+    if (use_polylog) {
+        std::cout << "Wrote " << polylog_rows << " PolyLog diagnostic rows to " << polylog_path
+                  << " (not plasmons)\n";
+    }
     std::cout << "  ResponsePathway = " << pathway_label(selected) << " (chi-grid)\n";
     std::cout << "  r_s = " << rs << "  T = " << T_kelvin << " K  Gamma = " << gamma_plasma
               << '\n';

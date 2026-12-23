@@ -99,6 +99,30 @@ void test_heavy_path_negative_and_exterior()
     assert_close_c("Li_2(1.5+0.2i)", *le, {1.9895165024320542, 1.387727336741074}, 1.0e-7);
 }
 
+/// Reference values from mpmath at 30 digits. The second and third lie next to the branch cut.
+void test_independent_reference()
+{
+    struct Case {
+        double s;
+        std::complex<double> z;
+        std::complex<double> value;
+    };
+    const Case cases[] = {
+        {0.058, {-3.0, 0.5}, {-0.7909798362381667, 0.035216468923048367}},
+        {0.754, {4.0, 0.01}, {-1.5598231470069001, 2.3739628304244368}},
+        {1.5336, {6.0, 0.02}, {-0.25095402455245471, 4.8242825440555342}},
+        {2.4577, {0.9, -0.8}, {0.7827036030131619, -1.1087480496411458}},
+    };
+    for (const Case& c : cases) {
+        const auto reference = evaluate_polylog_reference(c.s, c.z);
+        assert(reference.has_value());
+        assert_close_c("Li_s(z) reference", *reference, c.value, 1.0e-11);
+    }
+    assert(!evaluate_polylog_reference(2.0, {0.5, 0.5}).has_value());   // integer s
+    assert(!evaluate_polylog_reference(1.5, {3.0, 0.0}).has_value());   // on the cut
+    assert(!evaluate_polylog_reference(1.5, {500.0, 1.0}).has_value()); // |ln z| > 5
+}
+
 }  // namespace
 
 int main()
@@ -108,6 +132,7 @@ int main()
     test_unit_boundary_equals_zeta();
     test_heavy_path_inside_unit_disk();
     test_heavy_path_negative_and_exterior();
+    test_independent_reference();
     std::cout << "All ComplexPolylogarithm tests passed.\n";
     return 0;
 }

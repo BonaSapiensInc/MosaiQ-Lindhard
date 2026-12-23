@@ -129,6 +129,21 @@ struct StaticStructureFactor {
     const PlasmaContext& plasma,
     ResponsePathway pathway = ResponsePathway::ZetaRPA) noexcept;
 
+/// A ZetaRPA row is flagged as not neutral when zeta_neutrality_share exceeds this.
+inline constexpr double zeta_neutrality_share_max = 0.01;
+
+/// Share of the static two-component ε that comes from v² χ_e χ_i (W_ee W_ii − W_ei²). Bare
+/// Coulomb coupling cancels this term. The channel weights do not, so it grows as 1/q⁴ and
+/// breaks neutrality at small q. Zero for StandardRPA. Diagnostic only: no response uses it.
+[[nodiscard]] double zeta_neutrality_share(double q,
+                                           const PlasmaContext& plasma,
+                                           ResponsePathway pathway) noexcept;
+
+/// True when the share exceeds zeta_neutrality_share_max or is not finite.
+[[nodiscard]] bool zeta_breaks_neutrality(double q,
+                                          const PlasmaContext& plasma,
+                                          ResponsePathway pathway) noexcept;
+
 /// How \p omega_max is interpreted by integrate_static_structure_factor.
 enum class OmegaBoundMode {
     /// Integrate at least over |ω̄| ≤ max(omega_max, kinematic ω̄_max(q)).

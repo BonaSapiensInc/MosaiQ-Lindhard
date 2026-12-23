@@ -14,10 +14,10 @@
 
 Reads ``output/output_zeta_rpa_dispersion.dat`` from:
 
-    ./simulator/build/mosaiq_simulator --pathway zeta-rpa --gamma GAMMA r_s T_kelvin
+    ./simulator/build/mosaiq_simulator --scalar-diagnostic --gamma GAMMA r_s T_kelvin
 
 Columns: q  omega_p_RPA  omega_p_zeta  ImEps_RPA  ImEps_zeta  bohm_gross_estimate
-  (legacy 6-col) or 8-col 3-way table (RPA / PolyLog / Zeta); PolyLog columns are ignored here.
+  (6 columns). Older 8-column tables also hold PolyLog columns, which are ignored here.
 
 Two-panel layout (mirrors ``plot_plasmon_dispersion.py``):
   (a) Dispersion: Bohm–Gross, scalar RPA, Zeta-RPA
@@ -131,7 +131,7 @@ def load_dispersion(
         raise SystemExit(
             f"Error: data file not found: {path}\n"
             "  Regenerate with:\n"
-            "    ./simulator/build/mosaiq_simulator --pathway zeta-rpa --gamma 100 2.0 10000"
+            "    ./simulator/build/mosaiq_simulator --scalar-diagnostic --gamma 100 2.0 10000"
         )
 
     table = np.loadtxt(path, comments="#")
@@ -141,7 +141,7 @@ def load_dispersion(
     q = table[:, 0]
     omega_rpa = table[:, 1]
     if table.shape[1] >= 8:
-        # 3-way export: q ω_RPA ω_PolyLog ω_Zeta Im_RPA Im_PolyLog Im_Zeta BohmGross
+        # Older export: q ω_RPA ω_PolyLog ω_Zeta Im_RPA Im_PolyLog Im_Zeta BohmGross
         omega_zeta = table[:, 3]
         im_rpa = table[:, 4]
         im_zeta = table[:, 6]

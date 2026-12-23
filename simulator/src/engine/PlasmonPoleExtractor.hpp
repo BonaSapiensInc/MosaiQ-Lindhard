@@ -142,7 +142,8 @@ struct PlasmonPoleExtractor final {
         PlasmonPoleInputs<T> inputs,
         PlasmonPolePolicy<T> policy = {}) noexcept;
 
-    /// Plasmon of the scalar ε (StandardRPA, PolyLog, or Zeta; opt-in diagnostic).
+    /// Plasmon of the scalar ε (StandardRPA or Zeta; opt-in diagnostic). For PolyLog the result is
+    /// only a zero of Re ε, not a plasmon. See PolyLogDiagnostic.hpp.
     template<ScalarPhysical T>
     [[nodiscard]] static std::optional<PlasmonState<T>> extract(
         PlasmonPoleZetaInputs<T> inputs,

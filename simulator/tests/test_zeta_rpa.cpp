@@ -11,6 +11,7 @@
 #include "core/Concepts.hpp"
 #include "engine/Lindhard.hpp"
 #include "engine/RPA.hpp"
+#include "engine/StructureFactor.hpp"
 #include "engine/ZetaRPA.hpp"
 
 #include <cassert>
@@ -287,6 +288,31 @@ void test_matrix_no_silent_fallback()
     std::cout << "Matrix no silent RPA fallback OK.\n";
 }
 
+/// q at which the 1% share is crossed, from an independent comparison of the two forms of ε:
+/// 2.745 at r_s = 2 and 1e4 K, 0.079 at 1e6 K.
+void test_neutrality_flag()
+{
+    struct Case {
+        double T_kelvin;
+        double q_flagged;
+        double q_clear;
+    };
+    for (const Case& c : {Case{1.0e4, 2.70, 2.80}, Case{1.0e6, 0.075, 0.085}}) {
+        PlasmaContext plasma{};
+        assert(build_plasma_context(2.0, c.T_kelvin, plasma));
+        assert(zeta_breaks_neutrality(c.q_flagged, plasma, ResponsePathway::ZetaRPA));
+        assert(!zeta_breaks_neutrality(c.q_clear, plasma, ResponsePathway::ZetaRPA));
+        assert(zeta_neutrality_share(0.02, plasma, ResponsePathway::StandardRPA) == 0.0);
+    }
+    PlasmaContext plasma{};
+    assert(build_plasma_context(2.0, 1.0e4, plasma));
+    const double share = zeta_neutrality_share(0.02, plasma, ResponsePathway::ZetaRPA);
+    assert(std::abs(share / 1040.0 - 1.0) < 0.01);
+    // One weight in every channel, so nothing is left over.
+    assert(!zeta_breaks_neutrality(0.02, plasma, ResponsePathway::ZetaRPA_Experimental));
+    std::cout << "ZetaRPA neutrality flag OK (share at q=0.02: " << share << ").\n";
+}
+
 }  // namespace
 
 int main()
@@ -300,6 +326,7 @@ int main()
     test_matrix_weak_coupling_identity();
     test_matrix_species_asymmetry_and_dress();
     test_matrix_no_silent_fallback();
+    test_neutrality_flag();
     std::cout << "All ZetaRPA tests passed.\n";
     return 0;
 }

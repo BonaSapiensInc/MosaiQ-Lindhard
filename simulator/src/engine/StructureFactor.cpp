@@ -217,6 +217,41 @@ DynamicStructureFactorSample evaluate_dynamic_sample(double q,
     };
 }
 
+double zeta_neutrality_share(double q,
+                             const PlasmaContext& plasma,
+                             ResponsePathway pathway) noexcept
+{
+    if (pathway == ResponsePathway::StandardRPA || pathway == ResponsePathway::PolyLogRPA) {
+        return 0.0;
+    }
+    const ZetaRpaMatrixResult<> weights = evaluate_rpa_response(q, 0.0, plasma, pathway);
+    const BarePotentials<> v = reduced_coulomb_potentials(q, plasma);
+    const double x_e = v.v_ee * evaluate_lindhard(WaveVector<>{q},
+                                                  Frequency<>{0.0},
+                                                  plasma.electron.tau,
+                                                  plasma.electron.gamma)
+                                    .real();
+    const double x_i = v.v_ii * evaluate_lindhard(
+                                    WaveVector<>{q * (plasma.electron.k_f / plasma.ion.k_f)},
+                                    Frequency<>{0.0},
+                                    plasma.ion.tau,
+                                    plasma.ion.gamma)
+                                    .real();
+    const double leftover = (weights.zeta_weight_ee * weights.zeta_weight_ii -
+                             weights.zeta_weight_ei * weights.zeta_weight_ei) *
+                            x_e * x_i;
+    const double neutral =
+        1.0 - weights.zeta_weight_ee * x_e - weights.zeta_weight_ii * x_i;
+    return std::abs(leftover / neutral);
+}
+
+bool zeta_breaks_neutrality(double q,
+                            const PlasmaContext& plasma,
+                            ResponsePathway pathway) noexcept
+{
+    return !(zeta_neutrality_share(q, plasma, pathway) <= zeta_neutrality_share_max);
+}
+
 ZetaRpaMatrixResult<> evaluate_rpa_response(double q,
                                             double omega_e,
                                             const PlasmaContext& plasma,

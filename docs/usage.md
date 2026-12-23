@@ -38,6 +38,7 @@ Zeta-RPA is **not** removed when PolyLog-RPA lands. Both pathways remain selecta
 
 # Pathway A — PolyLog-RPA (scalar diagnostic; multi-component S(q,ω) stays on zeta-rpa)
 ./simulator/build/mosaiq_simulator --pathway polylog-rpa --scalar-diagnostic --gamma 50 1.0 10000
+# → output/output_polylog_rpa_roots.dat   zeros of Re ε with a status per row; not plasmons
 
 # Scalar Zeta diagnostic grids (Pathway B)
 ./simulator/build/mosaiq_simulator --scalar-diagnostic --pathway zeta-rpa --gamma 50 1.0 1000
@@ -51,6 +52,10 @@ Zeta-RPA is **not** removed when PolyLog-RPA lands. Both pathways remain selecta
 
 Stderr prints a pathway header, e.g.  
 `ResponsePathway: ZetaRPA (production multi-component Zeta-RPA; strong-coupling window)`.
+
+**ZetaRPA rows at small $\bar q$.** Two-component ZetaRPA output ends with a `non_neutral` column. A value of 1 means that the channel weights break charge neutrality at that $\bar q$: their leftover term exceeds 1% of the static $\varepsilon$. The other columns are not changed. Use `--pathway standard-rpa` there if neutrality matters.
+
+**PolyLog zeros are not plasmons.** They are written only when `--pathway polylog-rpa` and `--scalar-diagnostic` are both given, and always to their own file.
 
 ---
 

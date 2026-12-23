@@ -156,7 +156,66 @@ polylog_sinc_mellin(double s, std::complex<double> z, const PolylogPolicy& polic
     return value;
 }
 
+/// ζ(x) for real x ≠ 1: Euler–Maclaurin for x ≥ 0, the functional equation below that.
+[[nodiscard]] double zeta_real(double x)
+{
+    if (x < 0.0) {
+        const double pi = std::acos(-1.0);
+        return std::pow(2.0, x) * std::pow(pi, x - 1.0) * std::sin(0.5 * pi * x) *
+               std::tgamma(1.0 - x) * zeta_real(1.0 - x);
+    }
+    constexpr double cutoff = 12.0;
+    double sum = 0.0;
+    for (double n = 1.0; n < cutoff; n += 1.0) {
+        sum += std::pow(n, -x);
+    }
+    sum += std::pow(cutoff, 1.0 - x) / (x - 1.0) + 0.5 * std::pow(cutoff, -x);
+    // B_{2k}/(2k)! for k = 1..6.
+    constexpr double bernoulli[] = {1.0 / 12.0,
+                                    -1.0 / 720.0,
+                                    1.0 / 30240.0,
+                                    -1.0 / 1209600.0,
+                                    1.0 / 47900160.0,
+                                    -691.0 / 1307674368000.0};
+    double rising = x;
+    double power = std::pow(cutoff, -x - 1.0);
+    double index = x;
+    for (const double b : bernoulli) {
+        sum += b * rising * power;
+        rising *= (index + 1.0) * (index + 2.0);
+        index += 2.0;
+        power /= cutoff * cutoff;
+    }
+    return sum;
+}
+
 }  // namespace
+
+std::optional<std::complex<double>> evaluate_polylog_reference(double s, std::complex<double> z)
+{
+    if (!std::isfinite(s) || s <= 0.0 || !is_finite_complex(z) || std::abs(z) == 0.0 ||
+        (z.imag() == 0.0 && z.real() >= 1.0)) {
+        return std::nullopt;
+    }
+    const double nearest = std::round(s);
+    if (nearest >= 1.0 && std::abs(s - nearest) < 1.0e-6) {
+        return std::nullopt;
+    }
+    const std::complex<double> log_z = std::log(z);
+    if (std::abs(log_z) > 5.0) {
+        return std::nullopt;
+    }
+    std::complex<double> sum = std::tgamma(1.0 - s) * std::pow(-log_z, s - 1.0);
+    std::complex<double> power{1.0, 0.0};  // (ln z)^k / k!
+    for (int k = 0; k <= 150; ++k) {
+        sum += zeta_real(s - k) * power;
+        power *= log_z / static_cast<double>(k + 1);
+    }
+    if (!is_finite_complex(sum)) {
+        return std::nullopt;
+    }
+    return sum;
+}
 
 std::optional<std::complex<double>> evaluate_complex_polylog(double s,
                                                              std::complex<double> z,

@@ -46,6 +46,15 @@ evaluate_complex_polylog(double s,
                          std::complex<double> z,
                          PolylogPolicy policy = {});
 
+/// Independent value of Li_s(z), to check evaluate_complex_polylog. Uses the expansion about z = 1,
+///   Li_s(z) = Γ(1−s) (−ln z)^{s−1} + Σ_k ζ(s−k) (ln z)^k / k!,
+/// which stays accurate next to the branch cut. Shares no code with the evaluator above.
+/// Returns nullopt for |ln z| > 5, on the cut itself, and for s within 1e-6 of a positive integer,
+/// where two terms diverge and cancel.
+[[nodiscard]] std::optional<std::complex<double>> evaluate_polylog_reference(
+    double s,
+    std::complex<double> z);
+
 /// Convenience overload for ScalarPhysical s with complex z in the same float type.
 template<ScalarPhysical T>
 [[nodiscard]] std::optional<std::complex<T>>

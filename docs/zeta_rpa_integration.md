@@ -25,6 +25,7 @@
 
 # Pathway A — PolyLog-RPA (scalar diagnostic)
 # ./simulator/build/mosaiq_simulator --pathway polylog-rpa --scalar-diagnostic --gamma 50 1.0 10000
+# → output/output_polylog_rpa_roots.dat   zeros of Re ε with a status per row; not plasmons
 
 # Opt-in scalar Zeta diagnostic grids
 ./simulator/build/mosaiq_simulator --scalar-diagnostic --pathway zeta-rpa --gamma 50 1.0 1000
