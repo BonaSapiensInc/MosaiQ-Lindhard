@@ -85,7 +85,7 @@ At fixed density, in units of the species' own `E_F`, `γ(τ)` solves
 | Reversal present at fixed density | It is a feature of the ideal-gas response at this sample. Still not an interacting or SC result |
 | Production and reference disagree in sign | Quadrature failure. No reading is allowed |
 
-**Exit condition.** One of the three outcomes is recorded. The existing `mono_exception_open` rows stay open in every case unless a later directive changes the policy.
+**Exit condition.** One of the three outcomes is recorded. The existing `mono_exception_open` rows stay open in every case unless a later directive changes the policy. Criteria for closing this stage as an audit deliverable are in [`stage3_closure_criteria_note.md`](stage3_closure_criteria_note.md). They do not close it.
 
 ---
 
