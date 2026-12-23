@@ -22,23 +22,31 @@
 namespace {
 
 using mosaiq::lindhard::phase1::DowncastAudit;
+using mosaiq::lindhard::phase1::KkInputGate;
+using mosaiq::lindhard::phase1::KkInputRejected;
 using mosaiq::lindhard::phase1::KkSpecies;
 using mosaiq::lindhard::phase1::PathTag;
 using mosaiq::lindhard::phase1::PrecisionRequest;
 using mosaiq::lindhard::phase1::PrecisionRung;
+using mosaiq::lindhard::phase1::RowDisposition;
 using mosaiq::lindhard::phase1::UnpackedFP256;
 using mosaiq::lindhard::phase1::allow_promote_default;
 using mosaiq::lindhard::phase1::attempt_kk_auto_promote;
 using mosaiq::lindhard::phase1::decode_fp256_to_binary64;
 using mosaiq::lindhard::phase1::downcast_fp256_to_fp64;
 using mosaiq::lindhard::phase1::encode_binary64_to_fp256;
+using mosaiq::lindhard::phase1::evaluate_kk_input_gate;
 using mosaiq::lindhard::phase1::evaluate_kk_on_rung;
+using mosaiq::lindhard::phase1::evaluate_kk_request;
 using mosaiq::lindhard::phase1::forbid_fallback_feed_into_g;
+using mosaiq::lindhard::phase1::forbid_unresolved_ladder_promotion;
 using mosaiq::lindhard::phase1::fp_slope_log_ratio;
 using mosaiq::lindhard::phase1::fp_slope_ratio;
 using mosaiq::lindhard::phase1::kk_default_gamma;
 using mosaiq::lindhard::phase1::kk_default_omega_bar;
 using mosaiq::lindhard::phase1::kk_default_q_bar;
+using mosaiq::lindhard::phase1::kk_kernel_evaluation_count;
+using mosaiq::lindhard::phase1::kk_ladder_is_clean;
 using mosaiq::lindhard::phase1::kk_ladder_line_has_required_keys;
 using mosaiq::lindhard::phase1::kk_omega_near_mu_halfwidth;
 using mosaiq::lindhard::phase1::kk_q_floor_stage0;
@@ -265,13 +273,100 @@ int main()
                                    kk_default_gamma),
             "mesh q_min default omega is outside the Q-mu window");
 
-    bool q0_rejected = false;
-    try {
-        (void)run_kk_precision_ladder(0.05, 0.0, kk_default_omega_bar);
-    } catch (const std::invalid_argument&) {
-        q0_rejected = true;
+    // Gate order: q=0 reject, then q_floor, then the omega~mu window. Each reject
+    // must happen before the kernel runs.
+    require(evaluate_kk_input_gate(0.0, 0.0, 0.0) == KkInputGate::RejectedQZero,
+            "q=0 is rejected before the floor and the window");
+    // q=5e-5, omega=1.0e-4 has xi_+ near 1, so it is also inside the window.
+    require(omega_near_mu_blocked(5.0e-5, 1.0e-4, kk_default_gamma) &&
+                evaluate_kk_input_gate(5.0e-5, 1.0e-4, kk_default_gamma) ==
+                    KkInputGate::RejectedBelowQFloor,
+            "q_floor is applied before the omega~mu window");
+    require(evaluate_kk_input_gate(kk_q_floor_stage0, 0.0, kk_default_gamma) ==
+                KkInputGate::Accepted,
+            "q equal to the floor is accepted");
+    require(evaluate_kk_input_gate(std::nan(""), 0.3, kk_default_gamma) ==
+                KkInputGate::RejectedNonFinite,
+            "non-finite q is rejected");
+    const auto rejected_as = [](double q, double omega, KkInputGate gate) {
+        const long before = kk_kernel_evaluation_count();
+        try {
+            (void)run_kk_precision_ladder(0.05, q, omega);
+        } catch (const KkInputRejected& error) {
+            return error.gate() == gate && kk_kernel_evaluation_count() == before;
+        }
+        return false;
+    };
+    require(rejected_as(0.0, kk_default_omega_bar, KkInputGate::RejectedQZero),
+            "Q-mu3 rejects q=0 with zero kernel evaluations");
+    require(rejected_as(5.0e-5, kk_default_omega_bar, KkInputGate::RejectedBelowQFloor),
+            "q below q_floor is rejected with zero kernel evaluations");
+    require(rejected_as(-0.5, kk_default_omega_bar, KkInputGate::RejectedBelowQFloor),
+            "negative q is rejected with zero kernel evaluations");
+
+    const long before_blocked = kk_kernel_evaluation_count();
+    const auto blocked = run_kk_precision_ladder(0.05, 1.0, 1.0);
+    require(kk_kernel_evaluation_count() == before_blocked,
+            "omega~mu blocked ladder runs zero kernel evaluations");
+    require(blocked.lines.size() == 63 && blocked.omega_near_mu_blocked_count == 22,
+            "blocked rows are counted and not dropped");
+    for (const auto& line : blocked.lines) {
+        require(line.row_disposition == RowDisposition::OmegaNearMuBlocked &&
+                    line.kernel_evaluated == 0 &&
+                    line.jsonl.find("\"re\":\"n/a\"") != std::string::npos &&
+                    line.jsonl.find("\"PRECISION_HOLD\":\"n/a\"") != std::string::npos &&
+                    line.jsonl.find("nan") == std::string::npos,
+                "blocked row logs n/a, not a number");
     }
-    require(q0_rejected, "Q-mu3 rejects q=0 before the reduced window");
+    require(!kk_ladder_is_clean(blocked), "blocked ladder is not clean");
+
+    PrecisionRequest promoted{PrecisionRung::Fp128, true};
+    bool request_refused = false;
+    try {
+        (void)evaluate_kk_request(promoted, 0.5, 0.3, 0.0, 1.0);
+    } catch (const std::invalid_argument&) {
+        request_refused = true;
+    }
+    require(request_refused, "allow_promote=true request is refused");
+
+    // Metadata and mono_hold policy on the default ladder.
+    int mono_open = 0;
+    for (const auto& line : ladder.lines) {
+        require(line.rung_request == line.rung, "executed rung equals rung_request");
+        require(!line.precision_hold.held &&
+                    line.jsonl.find("\"PRECISION_HOLD\":0") != std::string::npos,
+                "PRECISION_HOLD is logged and not raised");
+        const bool ion = line.species == KkSpecies::IonFe;
+        require(line.jsonl.find(ion ? "\"freq_window_tag\":\"ion_phonon_dual_omega\""
+                                    : "\"freq_window_tag\":\"electron_migdal\"") !=
+                    std::string::npos,
+                "freq_window_tag is species-local");
+        if (!ion && line.T_kelvin > 0.0) {
+            require(line.residual_cut_hits == 516 && line.residual_nodes_total == 514 &&
+                        line.residual_nodes_survived == 0 && line.t0_delta == 0.0,
+                    "gamma=1 electron row is logged as fully cut");
+        }
+        if (line.T_kelvin == 0.0) {
+            require(line.residual_cut_hits == 0 && line.residual_nodes_total == 0,
+                    "T=0 row has no residual nodes to cut");
+        }
+        const bool expected_open = ion && line.T_kelvin == 0.0;
+        require((line.mono_hold == 0) == expected_open,
+                "mono_hold=0 occurs only on ion_fe 0 K rows");
+        require((line.row_disposition == RowDisposition::MonoExceptionOpen) == expected_open,
+                "mono_hold=0 is an open exception, not a pass");
+        mono_open += expected_open ? 1 : 0;
+    }
+    require(mono_open == 3 && ladder.mono_exception_open_count == 3,
+            "three ion_fe 0 K mono exceptions stay open");
+    require(!kk_ladder_is_clean(ladder), "ladder with open exceptions is not clean");
+    bool promotion_refused = false;
+    try {
+        forbid_unresolved_ladder_promotion(ladder);
+    } catch (const std::runtime_error&) {
+        promotion_refused = true;
+    }
+    require(promotion_refused, "open mono exceptions refuse promotion");
 
     const double n = mosaiq::number_density_from_rs(
         mosaiq::lindhard::phase1::hodge_bcc_fe_rs_seed);
@@ -372,6 +467,8 @@ int main()
     require(ladder.omega_near_mu_blocked_count == 1,
             "only the counted edge probe is blocked on the default sweep");
 
-    std::cout << "Phase1KkPrecisionLadder PASS physics_sc_claimed=0\n";
+    std::cout << "Phase1KkPrecisionLadder RUNNER_OK ladder_clean=0 mono_exception_open="
+              << ladder.mono_exception_open_count
+              << " q_mu_full_ladder=HOLD allow_promote=0 physics_sc_claimed=0\n";
     return 0;
 }

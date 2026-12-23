@@ -151,7 +151,17 @@ sinc_nodes
 eta_shield
 lindhard_jellium_dual_used = 0
 physics_sc_claimed = 0
+rung_request      = Fp64 | Fp128 | Fp256
+PRECISION_HOLD    = 0|1
+precision_hold_reason
+freq_window_tag   = electron_migdal | ion_phonon_dual_omega   (label only)
+residual_cut_hits
+residual_nodes_total, residual_nodes_survived
+row_disposition   = audit_only | mono_exception_open | precision_hold | omega_near_mu_blocked
+kernel_evaluated  = 0|1
 ```
+
+The keys from `rung_request` onward became required after the first audit run. On a row with `kernel_evaluated=0`, kernel-derived fields hold the string `"n/a"`. See [`q_mu_80_to_0k_audit_followup_note.md`](q_mu_80_to_0k_audit_followup_note.md).
 
 `t0_delta` baseline:
 

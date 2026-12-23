@@ -12,13 +12,18 @@
 #include "physics/Constants.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 
 namespace mosaiq::lindhard::phase1 {
 namespace {
+
+std::atomic<long> kernel_evaluations{0};
 
 [[nodiscard]] double branch_xi(double omega, double q, double sign) noexcept
 {
@@ -224,7 +229,8 @@ template<typename Ops>
                                          double gamma,
                                          double cpv_tol,
                                          const Ops& ops,
-                                         int& cut_hits)
+                                         int& cut_hits,
+                                         int& residual_nodes)
 {
     const auto q = ops.from_fp64(q_bar);
     const auto omega = ops.from_fp64(omega_bar);
@@ -242,6 +248,7 @@ template<typename Ops>
         if (!(tau > 0.0)) {
             return singular;
         }
+        residual_nodes = 2 * (2 * static_cast<int>(mosaiq::constants::default_kk_sinc_nodes) + 1);
         const auto residual_n = accumulate_residual_hp(
             xi_n, gamma_r, tau_r, h, pi_over_h, tol, ops, cut_hits);
         const auto residual_p = accumulate_residual_hp(
@@ -258,6 +265,34 @@ template<typename Ops>
                    ops.div(ops.mul(ops.pi(), tau_r), ops.mul(ops.from_fp64(4.0), q)));
 }
 
+/// Production evaluate_lindhard exposes no cut counter. Repeat its |x| > 40 tau
+/// predicate on the same binary64 grid, without touching the production path.
+void count_fp64_cuts(double q_bar, double omega_bar, double tau, double gamma, KkChi& chi)
+{
+    if (!(tau > 0.0)) {
+        return;
+    }
+    const auto is_cut = [tau](double x) { return std::abs(x) > 40.0 * tau; };
+    const double nu_p = branch_xi(omega_bar, q_bar, 1.0);
+    const double nu_n = branch_xi(omega_bar, q_bar, -1.0);
+    chi.im_cut_hits = (is_cut(gamma - nu_n * nu_n) ? 1 : 0) +
+                      (is_cut(gamma - nu_p * nu_p) ? 1 : 0);
+    if (tau >= kk_path_tau_threshold) {
+        return;
+    }
+    constexpr long half_nodes = static_cast<long>(mosaiq::constants::default_kk_sinc_nodes);
+    const double h = std::sqrt(mosaiq::constants::sinc_strip_factor *
+                               mosaiq::constants::pi / static_cast<double>(half_nodes));
+    int cut = 0;
+    for (long k = -half_nodes; k <= half_nodes; ++k) {
+        const double kh = static_cast<double>(k) * h;
+        cut += is_cut(gamma - kh * kh) ? 1 : 0;
+    }
+    // The same grid is summed once for each xi branch.
+    chi.re_cut_hits = 2 * cut;
+    chi.re_residual_nodes = 2 * static_cast<int>(2 * half_nodes + 1);
+}
+
 [[nodiscard]] UnpackedFP256 promote_chi_re_128(const UnpackedFP128& value)
 {
     return promote_fp128_to_fp256(value);
@@ -266,7 +301,20 @@ template<typename Ops>
 [[nodiscard]] std::string format_jsonl(const KkLadderLogLine& line)
 {
     std::ostringstream out;
-    out << std::scientific;
+    out << std::scientific << std::setprecision(16);
+    // A row whose kernel never ran logs "n/a". It is not a numeric zero.
+    const auto num = [&line](double value) {
+        if (line.kernel_evaluated == 0) {
+            return std::string{"\"n/a\""};
+        }
+        std::ostringstream field;
+        field << std::scientific << std::setprecision(16) << value;
+        return field.str();
+    };
+    const auto integer = [&line](int value) {
+        return line.kernel_evaluated == 0 ? std::string{"\"n/a\""}
+                                          : std::to_string(value);
+    };
     out << "{\"schema\":\"" << line.schema << "\""
         << ",\"git_lindhard\":\"" << line.git_lindhard << "\""
         << ",\"branch\":\"" << line.branch << "\""
@@ -280,25 +328,25 @@ template<typename Ops>
         << ",\"gamma\":" << line.gamma
         << ",\"omega_near_mu_blocked\":" << line.omega_near_mu_blocked
         << ",\"rung\":\"" << rung_name(line.rung) << "\""
-        << ",\"re\":" << line.re
-        << ",\"im\":" << line.im
-        << ",\"sign_hold\":" << line.sign_hold
-        << ",\"mono_hold\":" << line.mono_hold
-        << ",\"t0_delta\":" << line.t0_delta
-        << ",\"t0_delta_128\":" << line.t0_delta_128
-        << ",\"t0_delta_256\":" << line.t0_delta_256
-        << ",\"fp_slope_128_256\":" << line.fp_slope_128_256
-        << ",\"ulp_downcast\":" << line.ulp_downcast
-        << ",\"overflow\":" << line.overflow
-        << ",\"underflow\":" << line.underflow
-        << ",\"fallback_flag\":" << line.fallback_flag
+        << ",\"re\":" << num(line.re)
+        << ",\"im\":" << num(line.im)
+        << ",\"sign_hold\":" << (line.sign_hold < 0 ? std::string{"\"n/a\""} : std::to_string(line.sign_hold))
+        << ",\"mono_hold\":" << integer(line.mono_hold)
+        << ",\"t0_delta\":" << num(line.t0_delta)
+        << ",\"t0_delta_128\":" << num(line.t0_delta_128)
+        << ",\"t0_delta_256\":" << num(line.t0_delta_256)
+        << ",\"fp_slope_128_256\":" << num(line.fp_slope_128_256)
+        << ",\"ulp_downcast\":" << integer(line.ulp_downcast)
+        << ",\"overflow\":" << integer(line.overflow)
+        << ",\"underflow\":" << integer(line.underflow)
+        << ",\"fallback_flag\":" << integer(line.fallback_flag)
         << ",\"allow_promote\":" << line.allow_promote
         << ",\"sinc_nodes\":" << line.sinc_nodes
         << ",\"eta_shield\":" << line.eta_shield
         << ",\"lindhard_jellium_dual_used\":" << line.lindhard_jellium_dual_used
         << ",\"physics_sc_claimed\":" << line.physics_sc_claimed
         << ",\"cpv_tol\":" << line.cpv_tol
-        << ",\"residual_cut_hits\":" << line.residual_cut_hits
+        << ",\"residual_cut_hits\":" << integer(line.residual_cut_hits)
         << ",\"omega_near_mu_preblock_memo\":1"
         << ",\"mu_hartree\":" << line.mu_hartree
         << ",\"E_F_hartree\":" << line.E_F_hartree
@@ -310,8 +358,21 @@ template<typename Ops>
         << ",\"q_mu_kk_node_preblock\":" << line.q_mu_kk_node_preblock
         << ",\"q_mu_t0_same_window\":" << line.q_mu_t0_same_window
         << ",\"q_mu_overlap_logged\":" << line.q_mu_overlap_logged
-        << ",\"fp_slope_ratio\":" << line.fp_slope_ratio
-        << ",\"fp_slope_log_ratio\":" << line.fp_slope_log_ratio
+        << ",\"fp_slope_ratio\":" << num(line.fp_slope_ratio)
+        << ",\"fp_slope_log_ratio\":" << num(line.fp_slope_log_ratio)
+        << ",\"rung_request\":\"" << rung_name(line.rung_request) << "\""
+        << ",\"PRECISION_HOLD\":" << integer(line.precision_hold.held ? 1 : 0)
+        << ",\"precision_hold_reason\":\""
+        << (line.kernel_evaluated == 0
+                ? "n/a"
+                : precision_hold_reason_name(line.precision_hold.reason))
+        << "\""
+        << ",\"freq_window_tag\":\"" << line.freq_window_tag << "\""
+        << ",\"residual_nodes_total\":" << integer(line.residual_nodes_total)
+        << ",\"residual_nodes_survived\":" << integer(line.residual_nodes_survived)
+        << ",\"row_disposition\":\"" << row_disposition_name(line.row_disposition)
+        << "\""
+        << ",\"kernel_evaluated\":" << line.kernel_evaluated
         << "}";
     return out.str();
 }
@@ -369,6 +430,47 @@ bool omega_near_mu_blocked(double q_bar, double omega_bar, double gamma) noexcep
            kk_omega_near_mu_halfwidth;
 }
 
+KkInputGate evaluate_kk_input_gate(double q_bar,
+                                   double omega_bar,
+                                   double gamma) noexcept
+{
+    if (q_bar == 0.0) {
+        return KkInputGate::RejectedQZero;
+    }
+    if (!std::isfinite(q_bar) || !std::isfinite(omega_bar) || !std::isfinite(gamma)) {
+        return KkInputGate::RejectedNonFinite;
+    }
+    if (q_bar < kk_q_floor_stage0) {
+        return KkInputGate::RejectedBelowQFloor;
+    }
+    if (omega_near_mu_blocked(q_bar, omega_bar, gamma)) {
+        return KkInputGate::BlockedOmegaNearMu;
+    }
+    return KkInputGate::Accepted;
+}
+
+long kk_kernel_evaluation_count() noexcept
+{
+    return kernel_evaluations.load();
+}
+
+bool kk_ladder_is_clean(const KkLadderAuditResult& result) noexcept
+{
+    return !result.lines.empty() && !result.precision_hold &&
+           std::all_of(result.lines.begin(), result.lines.end(),
+                       [](const KkLadderLogLine& line) {
+                           return line.row_disposition == RowDisposition::AuditOnly;
+                       });
+}
+
+void forbid_unresolved_ladder_promotion(const KkLadderAuditResult& result)
+{
+    if (!kk_ladder_is_clean(result)) {
+        throw std::runtime_error(
+            "Q-mu HOLD: ladder has unresolved rows and must not be promoted");
+    }
+}
+
 double species_fermi_energy_hartree(KkSpecies species, double n, double zeta)
 {
     const FeJelliumState fe = make_fe_jellium_state(n, zeta, 0.0);
@@ -403,8 +505,9 @@ KkChi evaluate_kk_on_rung(PrecisionRung rung,
                           double tau,
                           double gamma)
 {
+    kernel_evaluations.fetch_add(1);
     KkChi chi;
-    int cut_hits = 0;
+    chi.rung_executed = rung;
     if (rung == PrecisionRung::Fp64) {
         const auto value = mosaiq::evaluate_lindhard(
             mosaiq::WaveVector<double>{q_bar},
@@ -416,32 +519,42 @@ KkChi evaluate_kk_on_rung(PrecisionRung rung,
         chi.re256 = encode_binary64_to_fp256(chi.re);
         chi.im256 = encode_binary64_to_fp256(chi.im);
         chi.re_audit = downcast_fp256_to_fp64(chi.re256);
-        chi.fallback_flag = chi.re_audit.fallback_flag;
-        (void)cut_hits;
+        chi.im_audit = downcast_fp256_to_fp64(chi.im256);
+        chi.fallback_flag = chi.re_audit.fallback_flag || chi.im_audit.fallback_flag;
+        count_fp64_cuts(q_bar, omega_bar, tau, gamma, chi);
         return chi;
     }
     if (rung == PrecisionRung::Fp128) {
         const Fp128Ops ops;
-        const auto re = real_hp(q_bar, omega_bar, tau, gamma, 1.0e-30, ops, cut_hits);
-        const auto im = imag_hp(q_bar, omega_bar, tau, gamma, ops, cut_hits);
+        const auto re = real_hp(q_bar, omega_bar, tau, gamma, 1.0e-30, ops,
+                                chi.re_cut_hits, chi.re_residual_nodes);
+        const auto im = imag_hp(q_bar, omega_bar, tau, gamma, ops, chi.im_cut_hits);
         chi.re256 = promote_chi_re_128(re);
         chi.im256 = promote_chi_re_128(im);
         chi.re_audit = downcast_fp128_to_fp64(re);
-        chi.re = chi.re_audit.value;
-        chi.im = decode_fp128_to_binary64(im);
-        chi.fallback_flag = chi.re_audit.fallback_flag;
-        return chi;
+        chi.im_audit = downcast_fp128_to_fp64(im);
+    } else {
+        const Fp256Ops ops;
+        chi.re256 = real_hp(q_bar, omega_bar, tau, gamma, 1.0e-60, ops,
+                            chi.re_cut_hits, chi.re_residual_nodes);
+        chi.im256 = imag_hp(q_bar, omega_bar, tau, gamma, ops, chi.im_cut_hits);
+        chi.re_audit = downcast_fp256_to_fp64(chi.re256);
+        chi.im_audit = downcast_fp256_to_fp64(chi.im256);
     }
-    const Fp256Ops ops;
-    const auto re = real_hp(q_bar, omega_bar, tau, gamma, 1.0e-60, ops, cut_hits);
-    const auto im = imag_hp(q_bar, omega_bar, tau, gamma, ops, cut_hits);
-    chi.re256 = re;
-    chi.im256 = im;
-    chi.re_audit = downcast_fp256_to_fp64(re);
     chi.re = chi.re_audit.value;
-    chi.im = decode_fp256_to_binary64(im);
-    chi.fallback_flag = chi.re_audit.fallback_flag;
+    chi.im = chi.im_audit.value;
+    chi.fallback_flag = chi.re_audit.fallback_flag || chi.im_audit.fallback_flag;
     return chi;
+}
+
+KkChi evaluate_kk_request(const PrecisionRequest& request,
+                          double q_bar,
+                          double omega_bar,
+                          double tau,
+                          double gamma)
+{
+    require_no_auto_promote(request);
+    return evaluate_kk_on_rung(request.rung_request, q_bar, omega_bar, tau, gamma);
 }
 
 KkLadderAuditResult run_kk_precision_ladder(double zeta,
@@ -449,167 +562,189 @@ KkLadderAuditResult run_kk_precision_ladder(double zeta,
                                             double omega_bar,
                                             const char* git_lindhard)
 {
-    PrecisionRequest request{};
-    require_no_auto_promote(request);
+    KkLadderConfig config;
+    config.zeta = zeta;
+    config.q_bar = q_bar;
+    config.omega_bar = omega_bar;
+    config.git_lindhard = git_lindhard;
+    return run_kk_precision_ladder(config);
+}
+
+KkLadderAuditResult run_kk_precision_ladder(const KkLadderConfig& config)
+{
+    const double q_bar = config.q_bar;
+    const double omega_bar = config.omega_bar;
+    const double gamma = config.gamma;
     if (lindhard_jellium_dual_used != 0 || physics_sc_claimed) {
         throw std::logic_error("Phase 1 KK ladder lock breached");
     }
     if (mosaiq::ion_mass_ratio != production_ion_mass_ratio) {
         throw std::logic_error("production ion_mass_ratio drifted");
     }
-    if (!(q_bar > 0.0)) {
-        throw std::invalid_argument(
-            "Q-mu3: q=0 is not a Phase 1 ladder sample");
+
+    // Every reject below happens before the first kernel evaluation.
+    const KkInputGate gate = evaluate_kk_input_gate(q_bar, omega_bar, gamma);
+    switch (gate) {
+    case KkInputGate::RejectedQZero:
+        throw KkInputRejected(gate, "Q-mu3: q=0 is not a Phase 1 ladder sample");
+    case KkInputGate::RejectedBelowQFloor:
+        throw KkInputRejected(gate, "Q-mu3: q is below the Stage 0 q_floor=1.0e-4");
+    case KkInputGate::RejectedNonFinite:
+        throw KkInputRejected(gate, "Q-mu3: non-finite ladder input");
+    case KkInputGate::Accepted:
+    case KkInputGate::BlockedOmegaNearMu:
+        break;
     }
+    const bool blocked = gate == KkInputGate::BlockedOmegaNearMu;
+    // sign_hold uses the static point, which has its own Q-mu window.
+    const bool static_allowed =
+        !blocked && evaluate_kk_input_gate(q_bar, 0.0, gamma) == KkInputGate::Accepted;
 
     const double n = mosaiq::number_density_from_rs(hodge_bcc_fe_rs_seed);
     KkLadderAuditResult result;
-    result.production_fp64 = true;
-    result.allow_promote = false;
-    result.physics_sc_claimed = false;
-    result.lindhard_jellium_dual_used = 0;
-    result.dualres_reads = 0;
+    const PrecisionRequest requests[3] = {{PrecisionRung::Fp64, false},
+                                          {PrecisionRung::Fp128, false},
+                                          {PrecisionRung::Fp256, false}};
 
-    const KkSpecies species_list[3] = {KkSpecies::ElectronMajority,
-                                       KkSpecies::ElectronMinority,
-                                       KkSpecies::IonFe};
-    const PrecisionRung rungs[3] = {PrecisionRung::Fp64, PrecisionRung::Fp128,
-                                    PrecisionRung::Fp256};
-
-    const double blocked_q = 1.0;
-    const double blocked_omega = 1.0;
-    if (omega_near_mu_blocked(blocked_q, blocked_omega, kk_default_gamma)) {
+    // Counted edge probe. The predicate runs; the kernel does not.
+    if (evaluate_kk_input_gate(1.0, 1.0, kk_default_gamma) ==
+        KkInputGate::BlockedOmegaNearMu) {
         result.omega_near_mu_blocked_count += 1;
     }
-    const double e_f_majority =
-        species_fermi_energy_hartree(KkSpecies::ElectronMajority, n, zeta);
-    const double omega_abs_majority = omega_bar * e_f_majority;
-    const double e_f_ion = species_fermi_energy_hartree(KkSpecies::IonFe, n, zeta);
-    const double omega_bar_ion_from_electron = omega_abs_majority / e_f_ion;
+    const double omega_abs_majority =
+        omega_bar *
+        species_fermi_energy_hartree(KkSpecies::ElectronMajority, n, config.zeta);
+    const double omega_bar_ion_from_electron =
+        omega_abs_majority / species_fermi_energy_hartree(KkSpecies::IonFe, n, config.zeta);
     const int overlap_logged =
-        omega_near_mu_blocked(q_bar, omega_bar_ion_from_electron, kk_default_gamma)
-            ? 1
-            : 0;
+        omega_near_mu_blocked(q_bar, omega_bar_ion_from_electron, gamma) ? 1 : 0;
 
-    for (const KkSpecies species : species_list) {
+    for (const KkSpecies species : config.species) {
         double previous_re[3] = {0.0, 0.0, 0.0};
         bool have_previous[3] = {false, false, false};
         int direction[3] = {0, 0, 0};
-        UnpackedFP256 re_at_t0[3]{};
+        const double e_f = species_fermi_energy_hartree(species, n, config.zeta);
 
         // Evaluate T=0 first so t0_delta is available on every rung.
-        {
-            FeJelliumState fe0 = make_fe_jellium_state(n, zeta, 0.0);
-            const double tau0 = species_tau(fe0, species, 0.0);
+        UnpackedFP256 re_at_t0[3]{};
+        if (!blocked) {
             for (int r = 0; r < 3; ++r) {
-                const KkChi chi0 =
-                    evaluate_kk_on_rung(rungs[r], q_bar, omega_bar, tau0, kk_default_gamma);
-                re_at_t0[r] = chi0.re256;
+                re_at_t0[r] =
+                    evaluate_kk_request(requests[r], q_bar, omega_bar, 0.0, gamma).re256;
             }
         }
 
         for (const double T : kk_ladder_temperatures_k) {
-            FeJelliumState fe = make_fe_jellium_state(n, zeta, T);
-            const double tau = species_tau(fe, species, T);
-            const PathTag tag = path_tag_from_tau(tau);
-            const KkChi chi64 =
-                evaluate_kk_on_rung(PrecisionRung::Fp64, q_bar, omega_bar, tau, kk_default_gamma);
-            const KkChi chi128 =
-                evaluate_kk_on_rung(PrecisionRung::Fp128, q_bar, omega_bar, tau, kk_default_gamma);
-            const KkChi chi256 =
-                evaluate_kk_on_rung(PrecisionRung::Fp256, q_bar, omega_bar, tau, kk_default_gamma);
-            const double delta_128 = fp256_abs_diff_fp64(chi128.re256, chi64.re256);
-            const double delta_256 = fp256_abs_diff_fp64(chi256.re256, chi128.re256);
-            const double slope = fp_slope_ratio(delta_128, delta_256);
-            const double slope_log = fp_slope_log_ratio(delta_128, delta_256);
-            const double e_f = species_fermi_energy_hartree(species, n, zeta);
-            const int blocked_species =
-                omega_near_mu_blocked(q_bar, omega_bar, kk_default_gamma) ? 1 : 0;
-            if (blocked_species != 0) {
-                result.omega_near_mu_blocked_count += 1;
-            }
-            const KkChi static64 = evaluate_kk_on_rung(
-                PrecisionRung::Fp64, q_bar, 0.0, tau, kk_default_gamma);
-            const int sign_hold = static64.re < 0.0 ? 1 : 0;
+            const double tau =
+                species_tau(make_fe_jellium_state(n, config.zeta, T), species, T);
+            KkLadderLogLine row;
+            row.git_lindhard = config.git_lindhard;
+            row.species = species;
+            row.mass_ratio = species_mass_ratio(species);
+            row.T_kelvin = T;
+            row.tau = tau;
+            row.path_tag = path_tag_from_tau(tau);
+            row.q_bar = q_bar;
+            row.omega_bar = omega_bar;
+            row.gamma = gamma;
+            row.omega_near_mu_blocked = blocked ? 1 : 0;
+            row.freq_window_tag = freq_window_tag(species);
+            row.mu_hartree = gamma * e_f;
+            row.E_F_hartree = e_f;
+            row.omega_hartree = omega_bar * e_f;
+            row.min_xi2_minus_gamma = min_xi2_minus_gamma(q_bar, omega_bar, gamma);
+            row.q_mu_overlap_logged = overlap_logged;
+            row.sign_hold = -1;
 
-            const KkChi* chis[3] = {&chi64, &chi128, &chi256};
+            if (blocked) {
+                // Counted and logged, never evaluated and never dropped.
+                result.omega_near_mu_blocked_count += 1;
+                row.kernel_evaluated = 0;
+                row.row_disposition = RowDisposition::OmegaNearMuBlocked;
+                row.re = std::numeric_limits<double>::quiet_NaN();
+                row.im = std::numeric_limits<double>::quiet_NaN();
+                for (const PrecisionRequest& request : requests) {
+                    KkLadderLogLine line = row;
+                    line.rung_request = request.rung_request;
+                    line.rung = request.rung_request;
+                    line.jsonl = format_jsonl(line);
+                    result.lines.push_back(line);
+                }
+                continue;
+            }
+
+            KkChi chis[3];
             for (int r = 0; r < 3; ++r) {
-                KkLadderLogLine line;
-                line.git_lindhard = git_lindhard;
-                line.species = species;
-                line.mass_ratio = species_mass_ratio(species);
-                line.T_kelvin = T;
-                line.tau = tau;
-                line.path_tag = tag;
-                line.q_bar = q_bar;
-                line.omega_bar = omega_bar;
-                line.gamma = kk_default_gamma;
-                line.omega_near_mu_blocked = blocked_species;
-                line.rung = rungs[r];
-                line.re = chis[r]->re;
-                line.im = chis[r]->im;
-                line.sign_hold = sign_hold;
-                line.t0_delta = fp256_abs_diff_fp64(chis[r]->re256, re_at_t0[r]);
-                line.t0_delta_128 = delta_128;
-                line.t0_delta_256 = delta_256;
-                line.fp_slope_128_256 = slope;
-                line.fp_slope_ratio = slope;
-                line.fp_slope_log_ratio = slope_log;
-                line.mu_hartree = kk_default_gamma * e_f;
-                line.E_F_hartree = e_f;
-                line.omega_hartree = omega_bar * e_f;
-                line.min_xi2_minus_gamma =
-                    min_xi2_minus_gamma(q_bar, omega_bar, kk_default_gamma);
-                line.delta_mu = kk_omega_near_mu_halfwidth;
-                line.q_floor = kk_q_floor_stage0;
-                line.q_mu_eval_preblock = 1;
-                line.q_mu_kk_node_preblock = 0;
-                line.q_mu_t0_same_window = 1;
-                line.q_mu_overlap_logged = overlap_logged;
-                line.ulp_downcast = chis[r]->re_audit.ulp_error;
-                line.overflow = chis[r]->re_audit.overflow ? 1 : 0;
-                line.underflow = chis[r]->re_audit.underflow ? 1 : 0;
-                line.fallback_flag = chis[r]->fallback_flag ? 1 : 0;
-                line.allow_promote = 0;
-                line.cpv_tol = (rungs[r] == PrecisionRung::Fp64)
+                chis[r] = evaluate_kk_request(requests[r], q_bar, omega_bar, tau, gamma);
+            }
+            row.t0_delta_128 = fp256_abs_diff_fp64(chis[1].re256, chis[0].re256);
+            row.t0_delta_256 = fp256_abs_diff_fp64(chis[2].re256, chis[1].re256);
+            row.fp_slope_ratio = fp_slope_ratio(row.t0_delta_128, row.t0_delta_256);
+            row.fp_slope_128_256 = row.fp_slope_ratio;
+            row.fp_slope_log_ratio =
+                fp_slope_log_ratio(row.t0_delta_128, row.t0_delta_256);
+            if (static_allowed) {
+                row.sign_hold =
+                    evaluate_kk_request(requests[0], q_bar, 0.0, tau, gamma).re < 0.0 ? 1 : 0;
+            }
+
+            for (int r = 0; r < 3; ++r) {
+                const KkChi& chi = chis[r];
+                KkLadderLogLine line = row;
+                line.rung_request = requests[r].rung_request;
+                line.rung = chi.rung_executed;
+                line.re = chi.re;
+                line.im = chi.im;
+                line.t0_delta = fp256_abs_diff_fp64(chi.re256, re_at_t0[r]);
+                line.ulp_downcast = chi.re_audit.ulp_error;
+                line.overflow = (chi.re_audit.overflow || chi.im_audit.overflow) ? 1 : 0;
+                line.underflow = (chi.re_audit.underflow || chi.im_audit.underflow) ? 1 : 0;
+                line.fallback_flag = chi.fallback_flag ? 1 : 0;
+                line.residual_cut_hits = chi.re_cut_hits + chi.im_cut_hits;
+                line.residual_nodes_total = chi.re_residual_nodes;
+                line.residual_nodes_survived = chi.re_residual_nodes - chi.re_cut_hits;
+                line.cpv_tol = (line.rung == PrecisionRung::Fp64)
                                    ? 1.0e-13
-                                   : (rungs[r] == PrecisionRung::Fp128 ? 1.0e-30
-                                                                      : 1.0e-60);
+                                   : (line.rung == PrecisionRung::Fp128 ? 1.0e-30
+                                                                        : 1.0e-60);
+                line.precision_hold = precision_hold_from_audit(chi.re_audit);
+                if (!line.precision_hold.held) {
+                    line.precision_hold = precision_hold_from_audit(chi.im_audit);
+                }
+
+                line.mono_hold = 1;
                 if (have_previous[r]) {
-                    const double delta = chis[r]->re - previous_re[r];
+                    const double delta = chi.re - previous_re[r];
                     const int step = (delta > 0.0) ? 1 : ((delta < 0.0) ? -1 : 0);
                     if (direction[r] == 0) {
                         direction[r] = step;
-                        line.mono_hold = 1;
                     } else {
                         line.mono_hold = (step == 0 || step == direction[r]) ? 1 : 0;
                     }
-                } else {
-                    line.mono_hold = 1;
                 }
-                previous_re[r] = chis[r]->re;
+                previous_re[r] = chi.re;
                 have_previous[r] = true;
-                if (line.fallback_flag || line.overflow || line.underflow) {
+
+                if (line.mono_hold == 0) {
+                    line.row_disposition = RowDisposition::MonoExceptionOpen;
+                    result.mono_exception_open_count += 1;
+                }
+                if (line.precision_hold.held) {
+                    line.row_disposition = RowDisposition::PrecisionHold;
                     result.precision_hold = true;
+                }
+                if (r == 0 && T == kk_ladder_temperatures_k[0]) {
+                    if (species == KkSpecies::ElectronMajority) {
+                        result.t0_delta_baseline_majority = line.t0_delta;
+                    } else if (species == KkSpecies::ElectronMinority) {
+                        result.t0_delta_baseline_minority = line.t0_delta;
+                    } else {
+                        result.t0_delta_baseline_ion = line.t0_delta;
+                    }
                 }
                 line.jsonl = format_jsonl(line);
                 result.lines.push_back(line);
             }
-        }
-
-        const double baseline = fp256_abs_diff_fp64(
-            evaluate_kk_on_rung(PrecisionRung::Fp64, q_bar, omega_bar,
-                                species_tau(make_fe_jellium_state(n, zeta, 80.0),
-                                            species, 80.0),
-                                kk_default_gamma)
-                .re256,
-            re_at_t0[0]);
-        if (species == KkSpecies::ElectronMajority) {
-            result.t0_delta_baseline_majority = baseline;
-        } else if (species == KkSpecies::ElectronMinority) {
-            result.t0_delta_baseline_minority = baseline;
-        } else {
-            result.t0_delta_baseline_ion = baseline;
         }
     }
 
@@ -648,6 +783,15 @@ bool kk_ladder_line_has_required_keys(const std::string& jsonl)
                           "\"eta_shield\"",
                           "\"lindhard_jellium_dual_used\"",
                           "\"physics_sc_claimed\"",
+                          "\"rung_request\"",
+                          "\"PRECISION_HOLD\"",
+                          "\"precision_hold_reason\"",
+                          "\"freq_window_tag\"",
+                          "\"residual_cut_hits\"",
+                          "\"residual_nodes_total\"",
+                          "\"residual_nodes_survived\"",
+                          "\"row_disposition\"",
+                          "\"kernel_evaluated\"",
                           "lindhard.phase1.kk_ladder.v1"};
     for (const char* key : keys) {
         if (jsonl.find(key) == std::string::npos) {

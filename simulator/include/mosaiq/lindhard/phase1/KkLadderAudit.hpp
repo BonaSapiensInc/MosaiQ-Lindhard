@@ -11,6 +11,7 @@
 #include "mosaiq/lindhard/phase1/KkPrecision.hpp"
 #include "mosaiq/lindhard/phase1/PrecisionRung.hpp"
 
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,86 @@ enum class KkSpecies {
     return "Fp64";
 }
 
+[[nodiscard]] constexpr const char* precision_hold_reason_name(
+    PrecisionHoldReason reason) noexcept
+{
+    switch (reason) {
+    case PrecisionHoldReason::None:
+        return "none";
+    case PrecisionHoldReason::Overflow:
+        return "overflow";
+    case PrecisionHoldReason::Underflow:
+        return "underflow";
+    case PrecisionHoldReason::SignFlip:
+        return "sign_flip";
+    case PrecisionHoldReason::Fallback:
+        return "fallback";
+    case PrecisionHoldReason::NonFinite:
+        return "non_finite";
+    case PrecisionHoldReason::AutoPromote:
+        return "auto_promote";
+    }
+    return "non_finite";
+}
+
+/// Species-local label only. The ladder evaluates neither a Migdal vertex nor a
+/// dual-omega kernel; K_ep stays 0 and Q-EP1 stays OPEN.
+[[nodiscard]] constexpr const char* freq_window_tag(KkSpecies species) noexcept
+{
+    return species == KkSpecies::IonFe ? "ion_phonon_dual_omega"
+                                       : "electron_migdal";
+}
+
+/// Input gate, checked in this order before any kernel evaluation:
+/// q=0 reject -> q_floor -> omega_near_mu_delta.
+enum class KkInputGate {
+    Accepted,
+    RejectedQZero,
+    RejectedBelowQFloor,
+    RejectedNonFinite,
+    BlockedOmegaNearMu,
+};
+
+/// A q below the floor is rejected. It is not clamped onto the floor.
+[[nodiscard]] KkInputGate evaluate_kk_input_gate(double q_bar,
+                                                 double omega_bar,
+                                                 double gamma) noexcept;
+
+class KkInputRejected : public std::invalid_argument {
+public:
+    KkInputRejected(KkInputGate gate, const char* what)
+        : std::invalid_argument(what), gate_{gate}
+    {
+    }
+    [[nodiscard]] KkInputGate gate() const noexcept { return gate_; }
+
+private:
+    KkInputGate gate_;
+};
+
+/// Row status. MonoExceptionOpen is an unresolved exception, not a pass.
+enum class RowDisposition {
+    AuditOnly,
+    MonoExceptionOpen,
+    PrecisionHold,
+    OmegaNearMuBlocked,
+};
+
+[[nodiscard]] constexpr const char* row_disposition_name(RowDisposition d) noexcept
+{
+    switch (d) {
+    case RowDisposition::AuditOnly:
+        return "audit_only";
+    case RowDisposition::MonoExceptionOpen:
+        return "mono_exception_open";
+    case RowDisposition::PrecisionHold:
+        return "precision_hold";
+    case RowDisposition::OmegaNearMuBlocked:
+        return "omega_near_mu_blocked";
+    }
+    return "precision_hold";
+}
+
 [[nodiscard]] PathTag path_tag_from_tau(double tau) noexcept;
 
 struct KkChi {
@@ -90,7 +171,14 @@ struct KkChi {
     UnpackedFP256 re256{};
     UnpackedFP256 im256{};
     DowncastAudit re_audit{};
+    DowncastAudit im_audit{};
     bool fallback_flag{false};
+    PrecisionRung rung_executed{PrecisionRung::Fp64};
+    /// Re residual nodes visited on the excised (mixed) path, and those cut.
+    int re_residual_nodes{0};
+    int re_cut_hits{0};
+    /// Im softplus terms cut by |x| > 40 tau (at most 2).
+    int im_cut_hits{0};
 };
 
 [[nodiscard]] KkChi evaluate_kk_on_rung(PrecisionRung rung,
@@ -98,6 +186,17 @@ struct KkChi {
                                        double omega_bar,
                                        double tau,
                                        double gamma);
+
+/// Explicit-request entry point. allow_promote=true throws.
+[[nodiscard]] KkChi evaluate_kk_request(const PrecisionRequest& request,
+                                       double q_bar,
+                                       double omega_bar,
+                                       double tau,
+                                       double gamma);
+
+/// Process-wide count of evaluate_kk_on_rung calls. Lets a test show that a
+/// rejected or blocked sample never reached the kernel.
+[[nodiscard]] long kk_kernel_evaluation_count() noexcept;
 
 struct KkLadderLogLine {
     std::string schema{kk_ladder_schema};
@@ -131,7 +230,16 @@ struct KkLadderLogLine {
     int lindhard_jellium_dual_used{0};
     int physics_sc_claimed{0};
     double cpv_tol{1.0e-13};
+    /// Re and Im |x| > 40 tau cuts on this rung, summed.
     int residual_cut_hits{0};
+    int residual_nodes_total{0};
+    int residual_nodes_survived{0};
+    PrecisionRung rung_request{PrecisionRung::Fp64};
+    PrecisionHold precision_hold{};
+    const char* freq_window_tag{"electron_migdal"};
+    RowDisposition row_disposition{RowDisposition::AuditOnly};
+    /// 0 only on an omega_near_mu_blocked row. Kernel fields then log "n/a".
+    int kernel_evaluated{1};
     double mu_hartree{0.0};
     double E_F_hartree{0.0};
     double omega_hartree{0.0};
@@ -153,6 +261,7 @@ struct KkLadderAuditResult {
     double t0_delta_baseline_minority{0.0};
     double t0_delta_baseline_ion{0.0};
     int omega_near_mu_blocked_count{0};
+    int mono_exception_open_count{0};
     bool precision_hold{false};
     bool production_fp64{true};
     bool allow_promote{false};
@@ -179,6 +288,27 @@ struct KkLadderAuditResult {
 [[nodiscard]] double fp_slope_ratio(double t0_delta_128, double t0_delta_256) noexcept;
 [[nodiscard]] double fp_slope_log_ratio(double t0_delta_128,
                                         double t0_delta_256) noexcept;
+
+/// True only when no row is blocked, on PRECISION_HOLD, or a mono exception.
+/// A clean ladder is still plausibility_only and does not lift Q-mu HOLD.
+[[nodiscard]] bool kk_ladder_is_clean(const KkLadderAuditResult& result) noexcept;
+
+/// Throws while any row is unresolved. Never enables promotion.
+void forbid_unresolved_ladder_promotion(const KkLadderAuditResult& result);
+
+struct KkLadderConfig {
+    double zeta{kk_q_mu_zeta_default};
+    double q_bar{kk_default_q_bar};
+    double omega_bar{kk_default_omega_bar};
+    double gamma{kk_default_gamma};
+    std::vector<KkSpecies> species{KkSpecies::ElectronMajority,
+                                   KkSpecies::ElectronMinority,
+                                   KkSpecies::IonFe};
+    const char* git_lindhard{"f17b350ea93f316396ec59a94d43247da676a582"};
+};
+
+[[nodiscard]] KkLadderAuditResult run_kk_precision_ladder(
+    const KkLadderConfig& config);
 
 [[nodiscard]] KkLadderAuditResult run_kk_precision_ladder(
     double zeta = 0.05,
