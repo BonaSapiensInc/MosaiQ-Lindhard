@@ -43,15 +43,15 @@ A stage whose prerequisite is missing is recorded as `not_run`. It is not approx
 
 ## 3. Tolerances
 
-[`tolerance_draft_v1.md`](tolerance_draft_v1.md) (`Q_MU_SINC_FP_TOLERANCE_DRAFT_V1`) holds the locked values and further gates for truncation, thermal survival, monotonicity, and fallback.
+[`tolerance_draft_v2.md`](tolerance_draft_v2.md) (`Q_MU_SINC_FP_TOLERANCE_DRAFT_V2`) is the source for these values and for the gates on truncation, thermal survival, monotonicity, and fallback. It supersedes [`tolerance_draft_v1.md`](tolerance_draft_v1.md).
 
 | Tolerance | Applies to | Value |
 |-----------|------------|-------|
-| `tol_abs` | `E_abs` | **Unset** |
-| `tol_th` | `E_th` | **Unset** |
-| `tol_rung` | Rung-to-rung difference on one grid | Set by v1 item 1: Fp128 `<= 1e-12`, Fp256 `<= 1e-30`, plus the refinement trend. Fp64 is baseline only |
-| `tol_ref` | Reference self-convergence | **Unset**. Must be well below the quantity it judges |
-| `tol_n` | Density residual of `γ(τ)` | **Unset** |
+| `tol_abs` | `E_abs` | `<= 1e-6` |
+| `tol_th` | Thermal-shift error | `<= 0.1` relative (`E_th`) and `<= 1e-5` absolute |
+| `tol_rung` | Rung-to-rung difference on one grid | Fp128 against Fp64 `<= 1e-12`, Fp256 against Fp128 `<= 1e-30`. Changes between successive grids must also decrease on each rung |
+| `tol_ref` | Reference self-convergence | `<= 1e-6`. For thermal shifts, the measured error must also be small enough to decide `tol_th` |
+| `tol_n` | Density residual of `γ(τ)` | `<= 1e-6` |
 
 A run cannot start while any tolerance it needs is unset. Tolerances are fixed per species before the run and are not widened afterward. Electron values are not copied to ions.
 
@@ -130,11 +130,11 @@ A stop is not a pass. Rows produced after an abort condition are not audit evide
 
 ## 7. Fact / Inference / Proposal
 
-**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The tail factors in §4.2 are arithmetic. `tol_rung` is set by v1. The other four tolerances are unset.
+**Fact.** No sweep in this plan was run for this commit. Recorded values are from the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md). The tail factors in §4.2 are arithmetic. All five tolerances are set by v2.
 
 **Inference.** Stage 3 and most of Stages 4 and 5 cannot run until the §2 prerequisites exist.
 
-**Proposal.** Fix the remaining tolerances, then add grid shift and `γ ≤ 0` support as audit-only Phase 1 code. Run Stage 1 before the costlier high-rung sweeps.
+**Proposal.** Settle the two points in v2 §7, then add grid shift and `γ ≤ 0` support as audit-only Phase 1 code. Run Stage 1 before the costlier high-rung sweeps.
 
 ---
 

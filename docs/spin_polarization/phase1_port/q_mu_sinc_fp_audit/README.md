@@ -16,7 +16,8 @@ The auxiliary project asks one question: **down to what temperature, for each sp
 |------|---------|
 | [`five_stage_t_min_protocol.md`](five_stage_t_min_protocol.md) | Definition of `T_min` and the five audit stages |
 | [`sinc_quadrature_fp_plan.md`](sinc_quadrature_fp_plan.md) | Parameters, sweeps, prerequisites, stop table, and report fields |
-| [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Locked v1 FP tolerance values, floor rules, and definitions still open |
+| [`tolerance_draft_v2.md`](tolerance_draft_v2.md) | **Current.** All five named tolerances, settled definitions, and floor rules |
+| [`tolerance_draft_v1.md`](tolerance_draft_v1.md) | Historical record. Superseded by v2 for pre-run gating |
 
 It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_audit_followup_note.md):
 
@@ -56,11 +57,11 @@ It starts from four recorded results in the [follow-up note](../q_mu_80_to_0k_au
 
 ## 4. Fact / Inference / Proposal
 
-**Fact.** This directory holds a protocol, a plan, and a tolerance draft. No build, test, or sweep was run for it. Numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
+**Fact.** This directory holds a protocol, a plan, and two tolerance drafts, of which v2 is current. No build, test, or sweep was run for it. Numbers quoted in it come from the follow-up note or are arithmetic on recorded constants, and are marked as such.
 
 **Inference.** A per-species floor is needed because the electron and ion rows fail for different reasons and at very different reduced temperatures.
 
-**Proposal.** Set the tolerances that [`tolerance_draft_v1.md`](tolerance_draft_v1.md) leaves unset, then authorize the prerequisite source changes and the run under separate directives.
+**Proposal.** Settle the two points in [`tolerance_draft_v2.md`](tolerance_draft_v2.md) §7, then authorize the prerequisite source changes and the run under separate directives.
 
 ---
 
