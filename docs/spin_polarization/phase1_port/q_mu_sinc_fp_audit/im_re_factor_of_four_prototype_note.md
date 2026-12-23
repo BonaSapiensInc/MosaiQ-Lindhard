@@ -10,7 +10,7 @@
 
 ## 1. Result
 
-- **Dividing `Im χ` by four makes the response causal.** The coupled f-sum and the static Kramers–Kronig check then hold to `2.3e-6` or better at every state tried. Production misses both, by up to a factor of 7 on the f-sum.
+- **Dividing `Im χ` by four makes the response causal.** The coupled f-sum and the static Kramers–Kronig check then hold to `2.3e-6` or better at every state tried. Production misses both, by up to a factor of 7.5 on the f-sum.
 - **`7/40` has to change with it.** Alone, the division drops `S_ee` at large `q̄` from 0.999 to 0.250. With `7/10` it returns to 0.999.
 - **The origin of `7/40` is now confirmed numerically.** It is a rounded form of `0.700554/4`: the locked `k_F` prefactor times the factor of four.
 - **The suite passes 34 of 38 with either change.** Three failures only encode the old prefactor. The fourth, `SumRulesTest`, also has two checks that need new right-hand sides.
@@ -97,7 +97,7 @@ Scalar extractor, at `q̄` = 0.1, 0.2, 0.35, 0.5, 1 and `Γ` = 1, 10, 30, 100, s
 | Zeta | Unchanged at all 20 | Four times smaller |
 | PolyLog | See below | Changes |
 
-PolyLog finds a root at 8 points in A and 8 in B and C, but not the same ones:
+PolyLog finds a root at 7 points in A and 7 in B and C, but not the same ones:
 
 | `q̄`, `Γ` | A | B and C |
 |-----------|---|---------|
@@ -157,7 +157,7 @@ The ladder log is byte-identical in A, B, and C, sha256 `8d3c24fa4e2a9955ee80b29
 | Decision | Options |
 |----------|---------|
 | `Im χ` | `−π/(4q̄)`, as in B and C |
-| Calibration | `7/10`, which keeps the large-`q̄` values bit-close to today's, or 0.700554, which makes the limit exact |
+| Calibration | `7/10`, which keeps the large-`q̄` values within 0.02% of today's, or 0.700554, which makes the limit exact |
 | `SCR` copy of the calibration in `ScrLambda.hpp` | Used only for a mismatch check. It would need the same constant |
 | Perfect screening and compressibility | New right-hand sides, or replacement by the static KK check of §5 |
 | Frozen audit rung | Stays at the old prefactor. The drift guard would compare against a quarter of it |
