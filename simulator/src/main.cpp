@@ -40,8 +40,13 @@ inline constexpr const char* structure_factor_filename = "output_structure_facto
 inline constexpr const char* lindhard_base_filename = "output_lindhard_base.dat";
 inline constexpr const char* dispersion_filename = "output_plasmon_dispersion.dat";
 inline constexpr const char* static_sq_gamma_filename = "output_Sq_gamma.dat";
+inline constexpr const char* static_sq_gamma_standard_filename = "output_Sq_gamma_standard.dat";
+inline constexpr const char* static_sq_gamma_zeta_filename = "output_Sq_gamma_zeta.dat";
+inline constexpr const char* static_sq_gamma_zeta_experimental_filename =
+    "output_Sq_gamma_zeta_experimental.dat";
 inline constexpr const char* zeta_scalar_filename = "output_zeta_rpa_scalar.dat";
 inline constexpr const char* zeta_dispersion_filename = "output_zeta_rpa_dispersion.dat";
+inline constexpr const char* polylog_scalar_filename = "output_polylog_rpa_scalar.dat";
 inline constexpr const char* polylog_roots_filename = "output_polylog_rpa_roots.dat";
 
 [[nodiscard]] const char* pathway_label(ResponsePathway pathway) noexcept
@@ -102,8 +107,17 @@ void print_usage(const char* program)
               << "  --scalar-diagnostic  write scalar Zeta/PolyLog-RPA grids (opt-in; does not "
                  "replace S(q,ω)).\n"
               << "            PolyLog roots need --pathway polylog-rpa as well, and go to\n"
-              << "            " << output_directory << '/' << polylog_roots_filename << "\n"
-              << "  gamma     plasma coupling parameter Gamma (Eq. plasma-coupling-parameter-Hartree)\n";
+              << "            " << output_directory << '/' << polylog_roots_filename << ".\n"
+              << "            PolyLog chi values go to " << output_directory << '/'
+              << polylog_scalar_filename << " and do not replace\n"
+              << "            " << output_directory << '/' << zeta_scalar_filename << ".\n"
+              << "  gamma     plasma coupling parameter Gamma (Eq. plasma-coupling-parameter-Hartree)\n"
+              << "  gamma-sweep also keeps the default file " << output_directory << '/'
+              << static_sq_gamma_filename << " and writes a pathway-specific copy:\n"
+              << "            standard-rpa -> " << static_sq_gamma_standard_filename << '\n'
+              << "            zeta-rpa -> " << static_sq_gamma_zeta_filename << '\n'
+              << "            zeta-rpa-experimental -> " << static_sq_gamma_zeta_experimental_filename
+              << '\n';
 }
 
 void print_pathway_header(ResponsePathway pathway, bool strong_coupling) noexcept
@@ -126,6 +140,21 @@ void print_pathway_header(ResponsePathway pathway, bool strong_coupling) noexcep
 {
     return pathway == ResponsePathway::ZetaRPA ||
            pathway == ResponsePathway::ZetaRPA_Experimental;
+}
+
+[[nodiscard]] const char* gamma_sweep_pathway_filename(ResponsePathway pathway) noexcept
+{
+    switch (pathway) {
+    case ResponsePathway::StandardRPA:
+        return static_sq_gamma_standard_filename;
+    case ResponsePathway::ZetaRPA:
+        return static_sq_gamma_zeta_filename;
+    case ResponsePathway::ZetaRPA_Experimental:
+        return static_sq_gamma_zeta_experimental_filename;
+    case ResponsePathway::PolyLogRPA:
+        break;
+    }
+    return static_sq_gamma_filename;
 }
 
 void write_neutrality_header(std::ostream& out)
@@ -568,7 +597,23 @@ int run_gamma_sweep_mode(double rs,
         ++blocks_written;
     }
 
+    output.close();
+    const std::filesystem::path pathway_path = output_dir / gamma_sweep_pathway_filename(pathway);
+    if (pathway_path != output_path) {
+        std::error_code copy_ec;
+        std::filesystem::copy_file(
+            output_path, pathway_path, std::filesystem::copy_options::overwrite_existing, copy_ec);
+        if (copy_ec) {
+            std::cerr << "Error: cannot copy " << output_path << " to " << pathway_path << ": "
+                      << copy_ec.message() << '\n';
+            return EXIT_FAILURE;
+        }
+    }
+
     std::cout << "Wrote " << blocks_written << " Gamma blocks to " << output_path << '\n';
+    if (pathway_path != output_path) {
+        std::cout << "  Pathway-specific copy: " << pathway_path << '\n';
+    }
     std::cout << "  ResponsePathway = " << pathway_label(pathway) << '\n';
     std::cout << "  r_s = " << rs << '\n';
     return EXIT_SUCCESS;
@@ -615,7 +660,10 @@ int run_gamma_sweep_mode(double rs,
         return EXIT_FAILURE;
     }
 
-    const std::filesystem::path out_path = output_dir / zeta_scalar_filename;
+    // The Zeta chi grid stays on its own file. A PolyLog request writes a separate chi grid
+    // and must not overwrite the Zeta diagnostic, including when a later reader expects Zeta.
+    const std::filesystem::path out_path =
+        output_dir / (use_polylog ? polylog_scalar_filename : zeta_scalar_filename);
     std::ofstream out(out_path);
     if (!out) {
         std::cerr << "Error: cannot open " << out_path << " for writing.\n";

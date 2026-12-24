@@ -62,6 +62,19 @@ target_compile_options(test_polylog_rpa PRIVATE -UNDEBUG)
 
 add_test(NAME PolyLogRPATest COMMAND test_polylog_rpa)
 
+add_executable(test_cli_dispersion_polylog test_cli_dispersion_polylog.cpp)
+
+target_link_libraries(test_cli_dispersion_polylog PRIVATE mosaiq::mosaiq)
+add_dependencies(test_cli_dispersion_polylog mosaiq_simulator)
+
+target_compile_options(test_cli_dispersion_polylog PRIVATE -UNDEBUG)
+
+add_test(
+    NAME CliDispersionPolyLogContract
+    COMMAND test_cli_dispersion_polylog $<TARGET_FILE:mosaiq_simulator>
+)
+set_tests_properties(CliDispersionPolyLogContract PROPERTIES TIMEOUT 900)
+
 add_executable(verify_zeta_rpa_scalar verify_zeta_rpa_scalar.cpp)
 
 target_link_libraries(verify_zeta_rpa_scalar PRIVATE mosaiq::mosaiq)
@@ -224,7 +237,7 @@ target_compile_options(test_berezinian PRIVATE
 
 add_test(NAME BerezinianTest COMMAND test_berezinian)
 
-# Phase 1 gates are opt-in. Default OFF leaves the existing 25 CTest targets.
+# Phase 1 gates are opt-in. Default OFF leaves the existing 26 CTest targets.
 if(MOSAIQ_LINDHARD_BUILD_PHASE1)
     add_subdirectory(phase1)
 endif()
