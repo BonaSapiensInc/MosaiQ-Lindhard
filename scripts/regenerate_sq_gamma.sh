@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-SIM="./simulator/build/mosaiq_simulator"
+SIM="${MOSAIQ_SIMULATOR:-./simulator/build/mosaiq_simulator}"
 if [[ ! -x "$SIM" ]]; then
   echo "Error: build the simulator first:" >&2
   echo "  cmake -S simulator -B simulator/build -DCMAKE_BUILD_TYPE=Release" >&2
@@ -18,7 +18,13 @@ GAMMAS="${2:-10,50,100,150}"
 
 echo "Running gamma sweep: r_s=${RS}, Gamma=${GAMMAS} (q in [0.1, 50.0], step 0.05)..."
 echo "Note: large q and dynamic omega bounds make this slow (often several hours)."
-"$SIM" --gamma-sweep "$RS" "$GAMMAS"
+"$SIM" --pathway zeta-rpa --gamma-sweep "$RS" "$GAMMAS"
+cp output/output_Sq_gamma.dat output/output_Sq_gamma_zeta.dat
+
+echo "Running StandardRPA companion sweep for small-q pairing..."
+"$SIM" --pathway standard-rpa --gamma-sweep "$RS" "$GAMMAS"
+cp output/output_Sq_gamma.dat output/output_Sq_gamma_standard.dat
+cp output/output_Sq_gamma_zeta.dat output/output_Sq_gamma.dat
 
 echo "Rendering Sq_gamma PDF figures..."
 python3 scripts/plot_Sq_gamma.py

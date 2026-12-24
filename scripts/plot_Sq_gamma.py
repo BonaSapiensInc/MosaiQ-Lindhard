@@ -14,10 +14,14 @@
 
 Phase Z4: frames multi-component Zeta-RPA static S(q) with emphasis on
 extreme-coupling (Γ ≥ 100) correlation-peak stabilization.
+
+ZetaRPA rows may carry a trailing ``non_neutral`` flag. Flagged points are
+marked, and a StandardRPA companion sweep is drawn at small ``q̄``.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from collections import defaultdict
@@ -32,6 +36,8 @@ import seaborn as sns
 from plot_common import OUTPUT_DIR, PDF_RCPARAMS, save_figure
 
 DATA_FILE = OUTPUT_DIR / "output_Sq_gamma.dat"
+STANDARD_DATA_FILE = OUTPUT_DIR / "output_Sq_gamma_standard.dat"
+SMALL_Q_PAIR_MAX = 4.0
 INSET_Q_MAX = 4.0
 # Ion inset must reach the extreme-Γ coordination spike (~q̄ ≈ 5–6).
 S_II_INSET_Q_MAX = 8.0
@@ -103,7 +109,7 @@ def parse_gamma_data(path: Path) -> tuple[dict[float, dict[str, np.ndarray]], st
         raise SystemExit(f"Error: data file not found: {path}")
 
     data_by_gamma: dict[float, dict[str, list[float]]] = defaultdict(
-        lambda: {"q": [], "S_ee": [], "S_ii": [], "S_ei": []}
+        lambda: {"q": [], "S_ee": [], "S_ii": [], "S_ei": [], "non_neutral": []}
     )
     current_gamma: float | None = None
     pathway = "ZetaRPA"
@@ -134,6 +140,8 @@ def parse_gamma_data(path: Path) -> tuple[dict[float, dict[str, np.ndarray]], st
                     data_by_gamma[current_gamma]["S_ee"].append(float(parts[1]))
                     data_by_gamma[current_gamma]["S_ii"].append(float(parts[2]))
                     data_by_gamma[current_gamma]["S_ei"].append(float(parts[3]))
+                    flag = float(parts[4]) if len(parts) >= 5 else 0.0
+                    data_by_gamma[current_gamma]["non_neutral"].append(flag)
 
     data = {
         gamma: {
@@ -141,6 +149,7 @@ def parse_gamma_data(path: Path) -> tuple[dict[float, dict[str, np.ndarray]], st
             "S_ee": np.array(block["S_ee"]),
             "S_ii": np.array(block["S_ii"]),
             "S_ei": np.array(block["S_ei"]),
+            "non_neutral": np.array(block["non_neutral"]),
         }
         for gamma, block in data_by_gamma.items()
     }
@@ -267,12 +276,15 @@ def render_channel_plot(
     channel: str,
     title: str,
     filename: str,
+    standard: dict[float, dict[str, np.ndarray]] | None = None,
 ) -> None:
     fig, ax = plt.subplots(figsize=(5, 4))
 
     gammas = sorted(data.keys())
     colors = sns.color_palette("flare", n_colors=len(gammas))
     ee_q_min, ee_q_max = resolve_ee_inset_window(data, gammas)
+    flagged_label_used = False
+    standard_label_used = False
 
     for idx, gamma in enumerate(gammas):
         q = data[gamma]["q"]
@@ -288,6 +300,37 @@ def render_channel_plot(
             label=rf"$\Gamma = {gamma:g}$",
             zorder=3 + sorted(gammas).index(gamma),
         )
+        flags = data[gamma].get("non_neutral")
+        if flags is not None and np.any(flags > 0.5):
+            flagged = flags > 0.5
+            ax.plot(
+                q[flagged],
+                s_val[flagged],
+                linestyle="none",
+                marker="o",
+                markersize=3.2,
+                markerfacecolor="none",
+                markeredgecolor=colors[idx],
+                markeredgewidth=0.8,
+                label="non-neutral" if not flagged_label_used else None,
+                zorder=6,
+            )
+            flagged_label_used = True
+        if standard is not None and gamma in standard:
+            q_std = standard[gamma]["q"]
+            s_std = channel_yvalues(channel, standard[gamma][channel])
+            pair = q_std <= SMALL_Q_PAIR_MAX + 1.0e-12
+            ax.plot(
+                q_std[pair],
+                s_std[pair],
+                color="0.25",
+                linewidth=1.0,
+                linestyle=(0, (1.5, 1.2)),
+                alpha=0.9,
+                label="StandardRPA, small $\\bar{q}$" if not standard_label_used else None,
+                zorder=2,
+            )
+            standard_label_used = True
 
     ax.set_title(title, fontweight="bold")
     ax.set_xlim(0.0, 50.0)
@@ -361,16 +404,35 @@ def render_channel_plot(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=DATA_FILE)
+    parser.add_argument("--standard-dat", type=Path, default=STANDARD_DATA_FILE)
+    args = parser.parse_args()
+
     configure_seaborn()
-    data, pathway = parse_gamma_data(DATA_FILE)
+    data, pathway = parse_gamma_data(args.data)
 
     if not data:
         raise SystemExit(
             "Error: No data parsed. Ensure C++ engine is updated and ran --gamma-sweep."
         )
 
+    standard = None
+    if pathway.startswith("ZetaRPA"):
+        if not args.standard_dat.is_file():
+            raise SystemExit(
+                f"Error: ZetaRPA static S(q) figures require a StandardRPA pair: {args.standard_dat}"
+            )
+        standard, standard_pathway = parse_gamma_data(args.standard_dat)
+        if not standard_pathway.startswith("StandardRPA"):
+            raise SystemExit(
+                f"Error: expected StandardRPA companion, got {standard_pathway}"
+            )
+
     gammas = sorted(data.keys())
     print(f"Pathway={pathway}; Gamma blocks={gammas}")
+    if standard is not None:
+        print(f"StandardRPA pair from {args.standard_dat}; small-q overlay q_bar<={SMALL_Q_PAIR_MAX:g}")
     if len(gammas) < 4:
         print(
             "Warning: expected Γ ∈ {10,50,100,150}; plot will use whatever blocks are present.",
@@ -382,18 +444,21 @@ def main() -> None:
         "S_ee",
         r"$S_{ee}(\bar{q})$ — Electron-Electron",
         "Sq_gamma_ee",
+        standard=standard,
     )
     render_channel_plot(
         data,
         "S_ii",
         r"$S_{ii}(\bar{q})$ — Ion-Ion",
         "Sq_gamma_ii",
+        standard=standard,
     )
     render_channel_plot(
         data,
         "S_ei",
         r"$S_{ei}(\bar{q})$ — Electron-Ion Cross",
         "Sq_gamma_ei",
+        standard=standard,
     )
 
 

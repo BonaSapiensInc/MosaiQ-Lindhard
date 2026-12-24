@@ -550,6 +550,7 @@ def render_contour(
     contour_linewidth: float | None = None,
     contour_profile: str = "default",
     temperature_k: float | None = None,
+    non_neutral_q_max: float | None = None,
 ) -> None:
     cross_channel = contour_profile == "cross"
     line_width = (
@@ -609,6 +610,26 @@ def render_contour(
             line_alpha=line_alpha,
         )
 
+    if non_neutral_q_max is not None and non_neutral_q_max > 0.0:
+        ax.axvline(
+            non_neutral_q_max,
+            color="0.15",
+            linestyle="--",
+            linewidth=1.0,
+            alpha=0.85,
+            zorder=5,
+        )
+        ax.text(
+            non_neutral_q_max,
+            0.98,
+            r" non-neutral",
+            transform=ax.get_xaxis_transform(),
+            ha="left",
+            va="top",
+            fontsize=8,
+            color="0.15",
+        )
+
     frame_contour_axis(ax)
     ax.set_xlabel(r"Wave vector $q \ [k_F]$")
     ax.set_ylabel(r"Frequency $\omega \ [E_F/\hbar]$")
@@ -636,6 +657,7 @@ def render_channel(
     label: str,
     title: str,
     temperature_k: float = DEFAULT_TEMPERATURE_K,
+    non_neutral_q_max: float | None = None,
 ) -> None:
     cross_profile = "cross" if stem == "S_ei" else "default"
     magnitude = np.abs(grid)
@@ -670,6 +692,7 @@ def render_channel(
         w_bounds=w_bounds,
         contour_profile=cross_profile,
         temperature_k=temperature_k,
+        non_neutral_q_max=non_neutral_q_max,
     )
 
 
@@ -692,6 +715,13 @@ def main() -> None:
             "re-run mosaiq_simulator to refresh the wide S_ii mesh."
         )
 
+    non_neutral_q_max = None
+    if data.shape[1] >= 9:
+        flagged = data[:, 8] > 0.5
+        if np.any(flagged):
+            non_neutral_q_max = float(np.max(data[flagged, 0]))
+            print(f"non_neutral marker at q_bar<={non_neutral_q_max:g}")
+
     for stem, col, title in PLOT_SPECS:
         q_grid, w_grid, value_grid = load_channel_grid(data, col, stem)
         render_channel(
@@ -701,6 +731,7 @@ def main() -> None:
             stem,
             label=title.split("—")[0].strip(),
             title=title,
+            non_neutral_q_max=non_neutral_q_max,
         )
 
 

@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-SIM="./simulator/build/mosaiq_simulator"
+SIM="${MOSAIQ_SIMULATOR:-./simulator/build/mosaiq_simulator}"
 if [[ ! -x "$SIM" ]]; then
   echo "Error: build the simulator first:" >&2
   echo "  cmake -S simulator -B simulator/build -DCMAKE_BUILD_TYPE=Release" >&2
