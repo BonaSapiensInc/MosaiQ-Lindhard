@@ -75,6 +75,19 @@ add_test(
 )
 set_tests_properties(CliDispersionPolyLogContract PROPERTIES TIMEOUT 900)
 
+add_executable(test_cli_gamma_sweep_contract test_cli_gamma_sweep_contract.cpp)
+
+target_link_libraries(test_cli_gamma_sweep_contract PRIVATE mosaiq::mosaiq)
+add_dependencies(test_cli_gamma_sweep_contract mosaiq_simulator)
+
+target_compile_options(test_cli_gamma_sweep_contract PRIVATE -UNDEBUG)
+
+add_test(
+    NAME CliGammaSweepContract
+    COMMAND test_cli_gamma_sweep_contract $<TARGET_FILE:mosaiq_simulator>
+)
+set_tests_properties(CliGammaSweepContract PROPERTIES TIMEOUT 900)
+
 add_executable(verify_zeta_rpa_scalar verify_zeta_rpa_scalar.cpp)
 
 target_link_libraries(verify_zeta_rpa_scalar PRIVATE mosaiq::mosaiq)

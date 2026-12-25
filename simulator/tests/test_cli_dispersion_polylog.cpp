@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -103,6 +104,13 @@ void require_columns(const fs::path& path, std::size_t expected)
     }
 }
 
+[[nodiscard]] std::string file_bytes(const fs::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    assert(in && "cannot open CLI output for byte identity");
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
 }  // namespace
 
 int main(int argc, char* argv[])
@@ -145,7 +153,8 @@ int main(int argc, char* argv[])
     assert(zeta_header.find("PolyLog") == std::string::npos);
     require_columns(zeta_scalar, 11);
 
-    const auto zeta_bytes_before = fs::file_size(zeta_scalar);
+    const std::string zeta_bytes_before = file_bytes(zeta_scalar);
+    assert(!zeta_bytes_before.empty());
 
     const int polylog_status = run_cli(
         simulator,
@@ -157,7 +166,7 @@ int main(int argc, char* argv[])
     assert(fs::exists(polylog_roots));
     assert(fs::exists(polylog_scalar));
     assert(fs::exists(zeta_scalar));
-    assert(fs::file_size(zeta_scalar) == zeta_bytes_before);
+    assert(file_bytes(zeta_scalar) == zeta_bytes_before);
 
     const std::string dispersion_header_after = header_text(dispersion);
     assert(dispersion_header_after.find("q omega_RPA omega_Zeta ImEps_RPA ImEps_Zeta BohmGross") !=
@@ -180,6 +189,8 @@ int main(int argc, char* argv[])
     const std::string zeta_header_after = header_text(zeta_scalar);
     assert(zeta_header_after.find("ReChiZeta ImChiZeta Wzeta") != std::string::npos);
     assert(zeta_header_after.find("ReChiPL") == std::string::npos);
+    assert(zeta_header_after.find("PolyLog") == std::string::npos);
+    require_columns(zeta_scalar, 11);
 
     fs::remove_all(workdir);
     std::cout << "CLI dispersion layout and PolyLog root-file contract OK.\n";
