@@ -46,6 +46,14 @@ target_compile_options(test_complex_polylogarithm PRIVATE -UNDEBUG)
 
 add_test(NAME ComplexPolylogarithmTest COMMAND test_complex_polylogarithm)
 
+add_executable(test_polylog_precision test_polylog_precision.cpp)
+
+target_link_libraries(test_polylog_precision PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_polylog_precision PRIVATE -UNDEBUG)
+
+add_test(NAME PolyLogPrecisionTest COMMAND test_polylog_precision)
+
 add_executable(test_zeta_rpa test_zeta_rpa.cpp)
 
 target_link_libraries(test_zeta_rpa PRIVATE mosaiq::mosaiq)

@@ -47,39 +47,43 @@ polylog_series(double s, std::complex<double> z, const PolylogPolicy& policy)
         }
         sum += term;
         if (std::abs(term) < policy.tolerance * (1.0 + std::abs(sum))) {
+            const double abs_z = std::abs(z);
+            if (abs_z < 1.0) {
+                const double remainder =
+                    std::abs(term) * abs_z / (1.0 - abs_z);
+                if (remainder > policy.tolerance * (1.0 + std::abs(sum)) * 8.0) {
+                    return std::nullopt;
+                }
+            }
             return sum;
         }
     }
     return std::nullopt;  // failed to meet tolerance within max_series_terms
 }
 
-/// Integrand node for Li_s after t = e^u:
+/// Integrand on a possibly shifted contour u = x + i δ:
 ///   f(u) = e^{u s} / (e^{e^u} − z)
 /// with overflow-safe evaluation in the double-exponential tails.
 [[nodiscard]] std::optional<std::complex<double>>
-mellin_integrand_at(double s, std::complex<double> z, double u, double pole_guard)
+mellin_integrand_complex(double s,
+                         std::complex<double> z,
+                         std::complex<double> u,
+                         double pole_guard)
 {
-    // exp(u) overflows double near u ≳ 709; the integrand is then negligible.
-    if (u > 6.5) {
+    if (u.real() > 6.5) {
         return std::complex<double>{0.0, 0.0};
     }
-
-    const double exp_u = std::exp(u);
-    if (!std::isfinite(exp_u)) {
+    const std::complex<double> exp_u = std::exp(u);
+    if (!is_finite_complex(exp_u)) {
         return std::complex<double>{0.0, 0.0};
     }
-
-    // Double-exponential regime: e^{e^u} ≫ 1.
-    // Rewrite  e^{u s}/(e^{e^u}−z) = e^{u s − e^u} / (1 − z e^{−e^u}).
-    constexpr double exp_u_rewrite = 40.0;
-    if (exp_u >= exp_u_rewrite) {
-        const double expo = u * s - exp_u;
-        if (expo < -700.0) {
+    if (std::abs(exp_u) >= 40.0 && exp_u.real() > 0.0) {
+        const std::complex<double> expo = u * s - exp_u;
+        if (expo.real() < -700.0) {
             return std::complex<double>{0.0, 0.0};
         }
-        const std::complex<double> num{std::exp(expo), 0.0};
-        const double em = std::exp(-exp_u);
-        const std::complex<double> den = 1.0 - z * em;
+        const std::complex<double> num = std::exp(expo);
+        const std::complex<double> den = 1.0 - z * std::exp(-exp_u);
         if (std::abs(den) < pole_guard * (1.0 + std::abs(z))) {
             return std::nullopt;
         }
@@ -89,27 +93,15 @@ mellin_integrand_at(double s, std::complex<double> z, double u, double pole_guar
         }
         return term;
     }
-
-    const double exp_exp_u = std::exp(exp_u);
-    if (!std::isfinite(exp_exp_u)) {
-        // Should be unreachable for exp_u < 40, but refuse rather than invent.
+    const std::complex<double> exp_exp_u = std::exp(exp_u);
+    if (!is_finite_complex(exp_exp_u)) {
         return std::nullopt;
     }
-
     const std::complex<double> den = exp_exp_u - z;
     if (std::abs(den) < pole_guard * (1.0 + std::abs(exp_exp_u) + std::abs(z))) {
         return std::nullopt;
     }
-
-    const double us = u * s;
-    if (us < -700.0) {
-        return std::complex<double>{0.0, 0.0};
-    }
-    if (us > 700.0) {
-        return std::nullopt;
-    }
-
-    const std::complex<double> num{std::exp(us), 0.0};
+    const std::complex<double> num = std::exp(u * s);
     const std::complex<double> term = num / den;
     if (!is_finite_complex(term)) {
         return std::nullopt;
@@ -117,8 +109,53 @@ mellin_integrand_at(double s, std::complex<double> z, double u, double pole_guar
     return term;
 }
 
-/// Heavy path: Li_s(z) = z/Γ(s) ∫_{-∞}^{∞} e^{u s}/(e^{e^u}−z) du
-/// approximated by a truncated sinc / trapezoidal sum on u = k h, k ∈ [-N, N].
+/// Trapezoidal Mellin sum on Im(u) = δ, plus the left-tail asymptotic
+/// ∫_{-∞}^{-U} e^{u s} du / (1 − z) as e^{e^u} → 1.
+[[nodiscard]] std::optional<std::complex<double>>
+mellin_trapezoid(double s,
+                 std::complex<double> z,
+                 double gamma_s,
+                 double h,
+                 long N,
+                 double delta,
+                 double pole_guard)
+{
+    if (N < 2 || !(h > 0.0)) {
+        return std::nullopt;
+    }
+    const double U = static_cast<double>(N) * h;
+    const auto left = mellin_integrand_complex(s, z, {-U, delta}, pole_guard);
+    const auto right = mellin_integrand_complex(s, z, {U, delta}, pole_guard);
+    if (!left || !right) {
+        return std::nullopt;
+    }
+    std::complex<double> acc = 0.5 * (*left) + 0.5 * (*right);
+    for (long k = -N + 1; k <= N - 1; ++k) {
+        const auto term =
+            mellin_integrand_complex(s, z, {static_cast<double>(k) * h, delta}, pole_guard);
+        if (!term) {
+            return std::nullopt;
+        }
+        acc += *term;
+    }
+    std::complex<double> integral = h * acc;
+    const std::complex<double> one_minus_z = std::complex<double>{1.0, 0.0} - z;
+    if (std::abs(one_minus_z) < pole_guard) {
+        return std::nullopt;
+    }
+    const std::complex<double> tail =
+        std::exp(std::complex<double>{-U, delta} * s) / (s * one_minus_z);
+    integral += tail;
+    const std::complex<double> value = z * integral / gamma_s;
+    if (!is_finite_complex(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+/// Heavy path: Li_s(z) = z/Γ(s) ∫ e^{u s}/(e^{e^u}−z) du.
+/// The contour is shifted off the cut, the left tail is restored, and h is
+/// compared with h/2. |z| ≥ 1 is argument-reduced onto this continuation.
 [[nodiscard]] std::optional<std::complex<double>>
 polylog_sinc_mellin(double s, std::complex<double> z, const PolylogPolicy& policy)
 {
@@ -128,7 +165,8 @@ polylog_sinc_mellin(double s, std::complex<double> z, const PolylogPolicy& polic
         return std::nullopt;
     }
 
-    if (policy.sinc_N == 0 || !(policy.sinc_h > 0.0) || !(policy.pole_guard > 0.0)) {
+    if (policy.sinc_N == 0 || !(policy.sinc_h > 0.0) || !(policy.pole_guard > 0.0) ||
+        !(policy.mellin_convergence > 0.0)) {
         return std::nullopt;
     }
 
@@ -137,23 +175,26 @@ polylog_sinc_mellin(double s, std::complex<double> z, const PolylogPolicy& polic
         return std::nullopt;
     }
 
-    std::complex<double> acc{0.0, 0.0};
-    const long N = static_cast<long>(policy.sinc_N);
-    for (long k = -N; k <= N; ++k) {
-        const double u = static_cast<double>(k) * policy.sinc_h;
-        const auto term = mellin_integrand_at(s, z, u, policy.pole_guard);
-        if (!term) {
-            return std::nullopt;
-        }
-        acc += *term;
+    // Shift away from the cut: Im(z) > 0 puts the nearby pole above the real
+    // u-axis, so the contour moves down, and conversely.
+    double delta = 0.0;
+    if (std::abs(z.imag()) >= 1.0e-15) {
+        delta = (z.imag() > 0.0) ? -0.30 : 0.30;
     }
 
-    const std::complex<double> integral = policy.sinc_h * acc;
-    const std::complex<double> value = z * integral / gamma_s;
-    if (!is_finite_complex(value)) {
+    const long N = static_cast<long>(policy.sinc_N);
+    const auto coarse =
+        mellin_trapezoid(s, z, gamma_s, policy.sinc_h, N, delta, policy.pole_guard);
+    const auto fine = mellin_trapezoid(
+        s, z, gamma_s, 0.5 * policy.sinc_h, 2 * N, delta, policy.pole_guard);
+    if (!coarse || !fine) {
         return std::nullopt;
     }
-    return value;
+    const double diff = std::abs(*fine - *coarse);
+    if (diff > policy.mellin_convergence * (1.0 + std::abs(*fine))) {
+        return std::nullopt;
+    }
+    return fine;
 }
 
 /// ζ(x) for real x ≠ 1: Euler–Maclaurin for x ≥ 0, the functional equation below that.
@@ -244,12 +285,19 @@ std::optional<std::complex<double>> evaluate_complex_polylog(double s,
         return std::complex<double>{*zeta, 0.0};
     }
 
-    // Fast path — interior of the disk of absolute convergence (shrunk by policy).
-    if (abs_z < policy.series_radius) {
-        return polylog_series(s, z, policy);
+    // Fast path — power series inside the disk of absolute convergence.
+    // Prefer the series below series_radius; still try it for series_radius ≤ |z| < 1.
+    if (abs_z < 1.0) {
+        if (const auto series = polylog_series(s, z, policy)) {
+            return series;
+        }
+        if (abs_z < policy.series_radius) {
+            return std::nullopt;
+        }
     }
 
-    // Heavy path — Mellin integral via truncated sinc sum on the u-line.
+    // Argument reduction for |z| ≥ 1, and fallback near |z| = 1: Mellin continuation
+    // with branch-cut contour shift and a convergence guard.
     return polylog_sinc_mellin(s, z, policy);
 }
 

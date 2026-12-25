@@ -19,21 +19,23 @@
 namespace mosaiq {
 
 /// Policy for deterministic complex polylogarithm Li_s(z) (Pathway A / PolyLog-RPA).
-/// Fast path: power series inside |z| < series_radius.
-/// Heavy path: Mellin integral on the real line after t = e^u, summed by a
-/// truncated sinc / trapezoidal rule on u ∈ [-N h, N h].
+/// Fast path: power series inside |z| < 1, preferred for |z| < series_radius.
+/// Argument reduction: |z| ≥ 1 uses the Mellin continuation rather than a divergent series.
+/// Heavy path: Mellin integral after t = e^u, with a contour shift off the branch cut,
+/// a left-tail asymptotic, and an h versus h/2 convergence guard.
 struct PolylogPolicy {
-    std::size_t max_series_terms{1000};
+    std::size_t max_series_terms{4000};
     double tolerance{1.0e-12};
-    /// Use the Taylor series only for |z| strictly below this radius.
+    /// Prefer the Taylor series for |z| strictly below this radius.
     double series_radius{0.75};
-    /// Half-range truncation for the infinite-line sinc sum (k = -N … N).
-    /// Defaults target ≈ double precision on the double-exponentially decaying integrand.
-    std::size_t sinc_N{128};
+    /// Half-range truncation for the infinite-line trapezoidal sum (k = -N … N).
+    std::size_t sinc_N{512};
     /// Uniform step h in the u-variable (t = e^u).
-    double sinc_h{0.1};
-    /// Relative floor for |e^{e^u} − z|; below this the real-axis pole is too close.
+    double sinc_h{0.025};
+    /// Relative floor for |e^{e^u} − z|; below this the integrand pole is too close.
     double pole_guard{1.0e-14};
+    /// Relative agreement required between h and h/2 Mellin sums.
+    double mellin_convergence{1.0e-6};
 };
 
 /// Evaluate Li_s(z) for real s > 0 and complex z.

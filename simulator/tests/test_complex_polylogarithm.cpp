@@ -96,7 +96,7 @@ void test_heavy_path_negative_and_exterior()
 
     const auto le = evaluate_complex_polylog(2.0, {1.5, 0.2});
     assert(le.has_value());
-    assert_close_c("Li_2(1.5+0.2i)", *le, {1.9895165024320542, 1.387727336741074}, 1.0e-7);
+    assert_close_c("Li_2(1.5+0.2i)", *le, {1.9895165024320542, 1.387727336741074}, 1.0e-9);
 }
 
 /// Reference values from mpmath at 30 digits. The second and third lie next to the branch cut.

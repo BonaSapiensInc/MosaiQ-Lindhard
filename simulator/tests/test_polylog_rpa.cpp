@@ -156,18 +156,27 @@ void test_root_status_order()
     return diagnose_polylog_root(inputs, plasma_frequency, policy);
 }
 
-/// The evaluator is wrong next to the cut (small q) and at small s, and right elsewhere.
+/// After the high-precision path, small-q scans no longer invent cut-adjacent zeros.
+/// A remaining root, if any, must not be marked ChecksPassed while unverified.
 void test_unverified_roots_are_flagged()
 {
     for (const auto& [rs, T_kelvin] : {std::pair{1.0, 1.0e4}, {2.0, 1.0e4}, {2.0, 1.0e5}}) {
         const PolyLogRootRow row = row_at(rs, T_kelvin, 0.1);
-        assert(std::isfinite(row.omega));
-        assert(row.status == PolyLogRootStatus::EvaluatorUnverified);
+        if (!std::isfinite(row.omega)) {
+            assert(row.status == PolyLogRootStatus::NoRoot);
+            continue;
+        }
+        assert(row.status != PolyLogRootStatus::ChecksPassed ||
+               row.evaluator_error <= 0.01);
+        if (!(row.evaluator_error <= 0.01)) {
+            assert(row.status == PolyLogRootStatus::EvaluatorUnverified);
+        }
     }
     const PolyLogRootRow verified = row_at(1.0, 1.0e4, 1.0);
+    assert(std::isfinite(verified.omega));
     assert(verified.evaluator_error < 1.0e-6);
     assert(verified.status != PolyLogRootStatus::EvaluatorUnverified);
-    std::cout << "PolyLog unverified roots flagged OK.\n";
+    std::cout << "PolyLog small-q roots no longer use the broken cut path OK.\n";
 }
 
 }  // namespace
