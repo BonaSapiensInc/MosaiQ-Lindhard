@@ -26,7 +26,7 @@ The evaluator computes with MPFR at 320 internal bits and rounds the result once
 - Integer `s` on the unit circle and near-integer `s` are unverified.
 - The `s` regions are defined in §2.1.
 - The external reviewer did not independently check the patch.
-- Verified toolchains are GCC 16.2.0, LLVM clang 22.1.8, and LLVM clang 23.1.3 on macOS x86_64.
+- The FP256 evaluator and the PolyLog and CLI contract tests were verified with GCC 16.2.0, LLVM clang 22.1.8, and LLVM clang 23.1.3 on macOS x86_64. Full CTest results exist only for Apple clang 21.0.0, LLVM clang 22.1.8, and GCC 16.2.0 and are listed in [`docs/usage.md`](../../../usage.md). LLVM clang 23.1.3 has no full CTest run.
 
 ### 2.1 `s` regions
 

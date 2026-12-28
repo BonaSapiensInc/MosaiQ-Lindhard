@@ -114,11 +114,22 @@ Full CTest runs recorded at `d7d7c91` (Release, Ninja, macOS x86_64):
 | Apple clang 21.0.0 | Default | 28/28 passed |
 | Apple clang 21.0.0 | `MOSAIQ_LINDHARD_BUILD_PHASE1=ON` | 41/41 passed |
 | LLVM clang 22.1.8 | `MOSAIQ_LINDHARD_BUILD_FP256=ON` | 32/32 passed |
-| GCC 16.2.0 | `MOSAIQ_LINDHARD_BUILD_FP256=ON` | Build failed at `test_berezinian`; `BerezinianTest` did not run |
+| GCC 16.2.0 with Homebrew GTest 1.18.0 (libc++) | `MOSAIQ_LINDHARD_BUILD_FP256=ON` | Build failed at `test_berezinian`; `BerezinianTest` did not run |
 
 These results are off-repository logs (`mosaiq_p0_ctest_d7d7c91`, `SHA256SUMS` sha256 `d34fde977a9485d649a5d4705d93b6390bea5d29eba26d2e77497d96876ce6b9`).
 
-- **GCC 16.2.0 exception.** Linking `test_berezinian` against `/usr/local/lib/libgtest.a` failed on unresolved libc++ (`std::__1`) symbols. The earlier GCC 16.2.0 passes covered only the off-repository FP256 evaluator and the PolyLog and CLI contract tests, so GCC 16.2.0 is not a verified toolchain for the full build.
+Full CTest runs with GCC 16.2.0 and a GTest 1.18.0 built by GCC 16.2.0 against libstdc++ (`a932437`, Release, Ninja, macOS x86_64):
+
+| Configuration | Result |
+|---------------|--------|
+| Default | 28/28 passed |
+| `MOSAIQ_LINDHARD_BUILD_PHASE1=ON` | 40/41 passed; `Phase1KkShiftGammaAudit` failed |
+| `MOSAIQ_LINDHARD_BUILD_FP256=ON` | 32/32 passed |
+
+These results are off-repository logs archived at `~/MosaiQ-Lindhard-archive/a932437_gcc16_gtest/` (`SHA256SUMS` sha256 `acf265bca2e8edc2798f0ce51d6d4c7034e5fb0b71521a8fb72165499d49ee84`).
+
+- **GCC 16.2.0 and GTest.** Homebrew's `libgtest.a` is built against libc++ (`std::__1`), while GCC links libstdc++. Build and install GTest with the same GCC and set `-DGTest_DIR=<install root>/lib/cmake/GTest`. The archived copy `gtest-gcc16/` works through CMake, but its pkg-config files still point to `/tmp`. Do not replace the Homebrew GTest, which the clang builds use.
+- **GCC 16.2.0 and Phase 1.** The bit-for-bit `Im χ` drift guard of `Phase1KkShiftGammaAudit` fails at 13 of 336 points, with a largest absolute difference of `5.6e-15`. The test stops at that first failure, so its later checks did not run under GCC 16.2.0. The ladder log also differs from its locked hash, with largest differences of about `2e-14` in `re` and `im`. Use Apple clang 21.0.0 for the Phase 1 gates.
 - **80-bit `long double`.** The Apple clang 80-bit `long double` fallback is not adopted.
 - **GCC 16 `__float128`.** Limited to off-repository diagnostics (`GCC16_float128=OFFREPO_DIAG_ONLY`).
 
