@@ -58,18 +58,18 @@ All paths in this section are relative to the off-repository audit directory `mo
 - **`U=40` tail.** The reference value `2.38e-16` is attached only to the four `U=40` points. The computed tail estimate there is `2.3839e-16`. The estimate is `5.03e-20` at `U=48`, `1.06e-23` at `U=56`, and `2.24e-27` at `U=64`.
 - **P3 oracle.** The P3 reference set has its own 120-dps oracle, `p3_run/oracle/li_hp_p3_120dps.json`, under the P3 checksum file of the handoff note.
 
-**Retention.** The original audit directory stays under `/tmp/mosaiq_sinc_audit`. On 2026-12-28 it was also copied to the off-repository archive `~/MosaiQ-Lindhard-archive/d7d7c91/`. The archived evidence verifies against its `SHA256SUMS`: `mosaiq_sinc_audit` 24/24, `mosaiq_p0_ctest_d7d7c91` 71/71, and `mosaiq_fp256_integration` 77/77. `ARCHIVE_SHA256SUMS` covers the checksum files of every archived set.
+**Retention.** The original audit directory stays in its temporary working location. On 2026-12-28 it was also copied to an off-repository local archive. The archived evidence verifies against its `SHA256SUMS`: `mosaiq_sinc_audit` 24/24, `mosaiq_p0_ctest_d7d7c91` 71/71, and `mosaiq_fp256_integration` 77/77. `ARCHIVE_SHA256SUMS` covers the checksum files of every archived set.
 
 - The archive is on the same local disk as the repository. No copy on separate media or in remote storage is confirmed.
-- `manifests/check_integrity.py` and `manifests/prior_files_before.sha256` use absolute paths under `/tmp/mosaiq_sinc_audit`, so that check cannot be rerun unchanged once `/tmp` is cleared.
+- `manifests/check_integrity.py` and `manifests/prior_files_before.sha256` use absolute paths into that temporary working location, so that check cannot be rerun unchanged once the location is cleared.
 
 ## 4. Cross-checks
 
 | Item | State |
 |------|-------|
-| `oculus-merge-review-table.md`, sha256 `e60e4de9e2b44fdb8020a7de71759022848d0f546be05483c80f31510e32c720` | Agrees. It records the same checksum, oracle, and input hashes and the same compensation convention |
-| `oculus-merge-decision-report.md`, sha256 `6a04f466d054b5323e039daaa36831ca6ecf74e61017313ba48bce22aad250f0` | No conflict. It does not discuss G3 |
-| `p1-2-integer-s.patch`, sha256 `f16343439de599b2f3ff50a7b0c9e8dac8004b77cefa36cc263231d36d13dc8c` | Agrees. `Unsupported` is `s > 0.5` and `|s − round(s)| < 2^-20` on the unit circle |
+| Internal merge review table, sha256 `e60e4de9e2b44fdb8020a7de71759022848d0f546be05483c80f31510e32c720` | Agrees. It records the same checksum, oracle, and input hashes and the same compensation convention |
+| Internal merge decision report, sha256 `6a04f466d054b5323e039daaa36831ca6ecf74e61017313ba48bce22aad250f0` | No conflict. It does not discuss G3 |
+| Internal patch for the integer-`s` regions, sha256 `f16343439de599b2f3ff50a7b0c9e8dac8004b77cefa36cc263231d36d13dc8c` | Agrees. `Unsupported` is `s > 0.5` and `|s − round(s)| < 2^-20` on the unit circle |
 | Copy of `mosaiq_sinc_audit` on separate media or in remote storage | `UNVERIFIED` |
 
 ## 5. Locks

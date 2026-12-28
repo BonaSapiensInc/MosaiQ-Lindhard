@@ -3,7 +3,7 @@
 **Binary (typical):** `simulator/build/mosaiq_simulator`  
 **Theory:** [`theory.md`](theory.md) (Pathway~A = PolyLog-RPA, Pathway~B = LFC–Zeta)  
 **Zeta engine blueprint:** [`zeta_rpa_integration.md`](zeta_rpa_integration.md)  
-**Baseline:** `feat/lindhard-phase1-port` @ `d7d7c91`, 148 commits ahead of `main` (`ddcc132`). The merge into `main` is on `HOLD`.
+**Baseline:** `d7d7c91`
 
 ---
 
@@ -126,9 +126,9 @@ Full CTest runs with GCC 16.2.0 and a GTest 1.18.0 built by GCC 16.2.0 against l
 | `MOSAIQ_LINDHARD_BUILD_PHASE1=ON` | 40/41 passed; `Phase1KkShiftGammaAudit` failed |
 | `MOSAIQ_LINDHARD_BUILD_FP256=ON` | 32/32 passed |
 
-These results are off-repository logs archived at `~/MosaiQ-Lindhard-archive/a932437_gcc16_gtest/` (`SHA256SUMS` sha256 `acf265bca2e8edc2798f0ce51d6d4c7034e5fb0b71521a8fb72165499d49ee84`).
+These results are off-repository logs kept in an off-repository local archive. The evidence is covered by `SHA256SUMS.evidence` (sha256 `acf265bca2e8edc2798f0ce51d6d4c7034e5fb0b71521a8fb72165499d49ee84`). The archive's `SHA256SUMS` (sha256 `43b1e87e6fdacfb3d3f9fd27272698b60138ea8d4dceda4506b8e9ad52d6e0e0`) also covers that file and the documentation patch.
 
-- **GCC 16.2.0 and GTest.** Homebrew's `libgtest.a` is built against libc++ (`std::__1`), while GCC links libstdc++. Build and install GTest with the same GCC and set `-DGTest_DIR=<install root>/lib/cmake/GTest`. The archived copy `gtest-gcc16/` works through CMake, but its pkg-config files still point to `/tmp`. Do not replace the Homebrew GTest, which the clang builds use.
+- **GCC 16.2.0 and GTest.** Homebrew's `libgtest.a` is built against libc++ (`std::__1`), while GCC links libstdc++. Build and install GTest with the same GCC and set `-DGTest_DIR=<install root>/lib/cmake/GTest`. Do not replace the Homebrew GTest, which the clang builds use.
 - **GCC 16.2.0 and Phase 1.** The bit-for-bit `Im χ` drift guard of `Phase1KkShiftGammaAudit` fails at 13 of 336 points, with a largest absolute difference of `5.6e-15`. The test stops at that first failure, so its later checks did not run under GCC 16.2.0. The ladder log also differs from its locked hash, with largest differences of about `2e-14` in `re` and `im`. Use Apple clang 21.0.0 for the Phase 1 gates.
 - **80-bit `long double`.** The Apple clang 80-bit `long double` fallback is not adopted.
 - **GCC 16 `__float128`.** Limited to off-repository diagnostics (`GCC16_float128=OFFREPO_DIAG_ONLY`).
