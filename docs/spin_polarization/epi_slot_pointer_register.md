@@ -39,3 +39,16 @@ Code commit `98e2524d1d6f7e14b0283093c918aaf3c62337aa`. Baseline `standard_rpa_b
 ## Held states
 
 P3 `EMPTY(BLOCKED)`. P6-3 and P6-4 `BLOCKED`. P5-8 `"n/a"`. MosaiQ-Keldysh `EXCLUDED`. `dualres_reads=0`. Locks: `FP256=OPT_IN_ALLOWED`, `review=LIFTED`, `allow_promote=0`, `B_res=UNADOPTED`, `Q-mu=HOLD`, `physics_sc_claimed=false`.
+
+## Revert pointer
+
+- `revert_commit_sha`: `PENDING_NOT_EXECUTED`
+- Rollback command for `263824d4439f76beaeaf1fd8bfbb983d7f064fd5`: `git revert --no-edit 263824d4439f76beaeaf1fd8bfbb983d7f064fd5`
+
+## Lindhard.cpp blobs
+
+`simulator/src/engine/Lindhard.cpp` blob on main `257e49a` is `5ddd33d81c7df8a9183e31074fe3b4a0c4dbf9c2`. The same path on `f5246d9` and `98e2524` is `3dd8d9ef4212905025e6f9395e40f34132a50156`. The diff is `+127/-0`. The added path is cancellation-avoidance only. Sign and normalization are unchanged.
+
+## KbeBoundary Phase 1 lock
+
+`simulator/include/mosaiq/lindhard/phase1/KbeBoundary.hpp` refuses the `TwoTimeContour` stepper with `Phase 1 disallows the TwoTimeContour stepper`. This Phase 1 lock is separate from unimplemented FDT, `Phi_rem`, and causality.
