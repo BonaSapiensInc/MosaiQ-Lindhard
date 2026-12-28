@@ -23,7 +23,7 @@ namespace mosaiq::lindhard::fp256 {
 enum class Fp256Status {
     Ok,
     Rejected,     ///< s <= 0, non-finite input, unparsable input, or real z >= 1
-    Unsupported,  ///< integer or near-integer s on |z| = 1
+    Unsupported,  ///< s > 0.5 and |s - round(s)| < 2^-20 on |z| = 1
     Failed,       ///< backend mismatch or no convergence
 };
 
@@ -39,11 +39,15 @@ struct Fp256Result {
 };
 
 /// Evaluate Li_s(re + i im) from decimal strings.
+/// Near-integer s (s > 0.5 and 0 < |s - round(s)| < 2^-20) off the unit circle is
+/// evaluated but unverified, and no runtime warning is emitted.
+/// Exact integer s off the unit circle was verified only at s = 2 and s = 3.
 [[nodiscard]] Fp256Result evaluate_polylog_fp256(const std::string& s,
                                                  const std::string& re,
                                                  const std::string& im);
 
 /// Evaluate Li_s(exp(sign i pi num/den)) on the unit circle.
+/// Integer and near-integer s are unverified here and return Unsupported.
 [[nodiscard]] Fp256Result evaluate_polylog_fp256_unit(const std::string& s, long num, long den, int sign);
 
 }  // namespace mosaiq::lindhard::fp256

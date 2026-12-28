@@ -103,6 +103,8 @@ C cpow(const C& x, const R& y)
     return cexp_(clog_(x) * y);
 }
 
+// Neumaier compensated sum. Acc keeps one for the real part and one for the imaginary part.
+// Convention and lineage: docs/spin_polarization/phase1_port/q_mu_sinc_fp_audit/polylog_g3_mellin_lineage_note.md
 struct Neu {
     R s, c;
     void add(const R& x)
