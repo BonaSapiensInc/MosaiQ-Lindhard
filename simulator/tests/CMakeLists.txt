@@ -262,3 +262,8 @@ add_test(NAME BerezinianTest COMMAND test_berezinian)
 if(MOSAIQ_LINDHARD_BUILD_PHASE1)
     add_subdirectory(phase1)
 endif()
+
+# FP256 gates are opt-in and registered only with MOSAIQ_LINDHARD_BUILD_FP256.
+if(MOSAIQ_LINDHARD_BUILD_FP256)
+    add_subdirectory(fp256)
+endif()

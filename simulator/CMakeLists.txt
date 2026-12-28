@@ -20,6 +20,9 @@ option(MOSAIQ_LINDHARD_BUILD_TESTS
 option(MOSAIQ_LINDHARD_BUILD_PHASE1
     "Build the Design-Only lindhard/phase1 port skeleton (headers; default OFF)"
     OFF)
+option(MOSAIQ_LINDHARD_BUILD_FP256
+    "Build the opt-in MPFR FP256 polylogarithm library (default OFF; FP64 stays the default)"
+    OFF)
 
 # --- strict warnings (build contract from docs/simulator_architecture.md) ---
 if(MSVC)
@@ -127,6 +130,23 @@ if(MOSAIQ_LINDHARD_BUILD_PHASE1)
     target_compile_options(mosaiq_lindhard_phase1 PRIVATE -UNDEBUG)
     message(STATUS
         "MosaiQ-Lindhard: BUILD_PHASE1=ON — phase1 skeleton enabled; physics_sc_claimed=false")
+endif()
+
+# --- opt-in FP256 polylogarithm (default OFF; not linked into mosaiq_lindhard) ---
+if(MOSAIQ_LINDHARD_BUILD_FP256)
+    if(MOSAIQ_LINDHARD_AS_SUBPROJECT)
+        message(FATAL_ERROR
+            "MOSAIQ_LINDHARD_BUILD_FP256 cannot be enabled with AS_SUBPROJECT")
+    endif()
+    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+    find_package(MosaiqMpfr REQUIRED MODULE)
+    add_library(mosaiq_lindhard_fp256 STATIC src/fp256/PolylogFp256.cpp)
+    add_library(mosaiq::lindhard_fp256 ALIAS mosaiq_lindhard_fp256)
+    target_compile_features(mosaiq_lindhard_fp256 PUBLIC cxx_std_20)
+    target_include_directories(mosaiq_lindhard_fp256 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(mosaiq_lindhard_fp256 PRIVATE mosaiq::mpfr)
+    message(STATUS
+        "MosaiQ-Lindhard: BUILD_FP256=ON — MPFR ${MOSAIQ_MPFR_VERSION}, GMP ${MOSAIQ_GMP_VERSION}")
 endif()
 
 # --- tests (skipped entirely as subproject; never force GTest on parents) ---
