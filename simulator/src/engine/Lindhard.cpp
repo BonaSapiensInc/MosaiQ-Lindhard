@@ -82,6 +82,29 @@ template<ScalarPhysical T>
     return T{4} * gamma * sum;
 }
 
+/// (far_step_hilbert(xi_n) - far_step_hilbert(xi_p)) / (4q) for xi_p - xi_n = q and xi_n, xi_p of
+/// one sign. Each power difference r_n^m - r_p^m is formed as (r_n - r_p) sum_k r_n^{m-1-k} r_p^k,
+/// and r_n - r_p = sqrt(gamma) q / (xi_n xi_p), so the factor q cancels before any rounding.
+template<ScalarPhysical T>
+[[nodiscard]] T far_step_difference(T xi_n, T xi_p, T gamma) noexcept
+{
+    const T a = std::sqrt(gamma);
+    const T rn = a / xi_n;
+    const T rp = a / xi_p;
+    T divided{1};  // (r_n^m - r_p^m) / (r_n - r_p), m = 2n + 1
+    T power_p = rp;
+    T sum{0};
+    for (int n = 0; n < 30; ++n) {
+        const T odd = static_cast<T>(2 * n + 1);
+        sum += divided / (odd * (odd + T{2}));
+        divided = rn * divided + power_p;
+        power_p *= rp;
+        divided = rn * divided + power_p;
+        power_p *= rp;
+    }
+    return gamma * (a / (xi_n * xi_p)) * sum;
+}
+
 /// Step part of Re χ̃ at τ > 0. Uses the τ = 0 closed form unless ξ is far from the edges.
 template<ScalarPhysical T>
 [[nodiscard]] T step_contribution(T xi_n, T xi_p, T gamma, T q) noexcept
@@ -89,6 +112,9 @@ template<ScalarPhysical T>
     const auto far = [&](T xi) { return gamma > T{0} && xi * xi > T{4} * gamma; };
     if (!far(xi_n) && !far(xi_p)) {
         return analytic_stratonovich_re_contribution(xi_n, xi_p, gamma, q);
+    }
+    if (far(xi_n) && far(xi_p) && xi_n * xi_p > T{0}) {
+        return far_step_difference(xi_n, xi_p, gamma);
     }
     const auto hilbert = [&](T xi) {
         return far(xi) ? far_step_hilbert(xi, gamma) : stratonovich_step_hilbert_kernel(xi, gamma);
@@ -202,6 +228,103 @@ template<ScalarPhysical T>
     return remainder_hilbert_part(xi, gamma, tau, -outer, outer, kinks, breaks);
 }
 
+/// Integral of R_tau(s) / ((xi_n - s)(xi_p - s)) over [lo, hi] on the panels of remainder_hilbert_part.
+template<ScalarPhysical T>
+[[nodiscard]] T remainder_pair_part(T xi_n, T xi_p, T gamma, T tau, T lo, T hi,
+                                    const EdgeList<T>& kinks,
+                                    const EdgeList<T>& breaks) noexcept
+{
+    EdgeList<T> edges;
+    edges.add(lo);
+    edges.add(hi);
+    for (std::size_t i = 0; i < kinks.size; ++i) {
+        if (kinks.value[i] > lo && kinks.value[i] < hi) {
+            edges.add(kinks.value[i]);
+        }
+    }
+    const T separation = static_cast<T>(edge_separation) * (hi - lo);
+    for (std::size_t i = 0; i < breaks.size; ++i) {
+        const T s = breaks.value[i];
+        const auto begin = edges.value.begin();
+        if (s > lo && s < hi &&
+            std::all_of(begin, begin + static_cast<std::ptrdiff_t>(edges.size),
+                        [&](T other) { return std::abs(other - s) > separation; })) {
+            edges.add(s);
+        }
+    }
+    std::sort(edges.value.begin(),
+              edges.value.begin() + static_cast<std::ptrdiff_t>(edges.size));
+    T sum{0};
+    for (std::size_t i = 0; i + 1 < edges.size; ++i) {
+        const T mid = T{0.5} * (edges.value[i] + edges.value[i + 1]);
+        const T half = T{0.5} * (edges.value[i + 1] - edges.value[i]);
+        T panel{0};
+        for (std::size_t k = 0; k < gauss_nodes.size(); ++k) {
+            const T s = mid + half * static_cast<T>(gauss_nodes[k]);
+            const T value = tau * std::log1p(std::exp(-(std::abs(gamma - s * s) / tau)));
+            panel += static_cast<T>(gauss_weights[k]) * value / ((xi_n - s) * (xi_p - s));
+        }
+        sum += panel * half;
+    }
+    return sum;
+}
+
+/// (remainder_hilbert(xi_n) - remainder_hilbert(xi_p)) / (4q) without the subtraction, where both
+/// xi lie outside the range and share its panels. Returns false elsewhere.
+template<ScalarPhysical T>
+[[nodiscard]] bool remainder_pair(T xi_n, T xi_p, T gamma, T tau, T& out) noexcept
+{
+    EdgeList<T> kinks;
+    EdgeList<T> breaks;
+    const T extent = static_cast<T>(remainder_extent) * tau;
+    if (gamma > T{0}) {
+        const T edge = std::sqrt(gamma);
+        const T outer = std::sqrt(gamma + extent);
+        for (const T xi : {xi_n, xi_p}) {
+            if (!(std::abs(xi) > outer) || std::abs(xi - edge) < T{2} * outer ||
+                std::abs(xi + edge) < T{2} * outer) {
+                return false;
+            }
+        }
+        for (const T sign : {T{1}, T{-1}}) {
+            for (const double t : remainder_breaks) {
+                const T width = static_cast<T>(t) * tau;
+                breaks.add(sign * std::sqrt(gamma + width));
+                if (gamma - width > T{0}) {
+                    breaks.add(sign * std::sqrt(gamma - width));
+                }
+            }
+        }
+        kinks.add(edge);
+        kinks.add(-edge);
+        if (gamma - extent > T{0}) {
+            const T inner = std::sqrt(gamma - extent);
+            out = (remainder_pair_part(xi_n, xi_p, gamma, tau, -outer, -inner, kinks, breaks) +
+                   remainder_pair_part(xi_n, xi_p, gamma, tau, inner, outer, kinks, breaks)) / T{4};
+            return true;
+        }
+        kinks.add(T{0});
+        out = remainder_pair_part(xi_n, xi_p, gamma, tau, -outer, outer, kinks, breaks) / T{4};
+        return true;
+    }
+    if (gamma + extent <= T{0}) {
+        out = T{0};
+        return true;
+    }
+    const T outer = std::sqrt(gamma + extent);
+    if (!(std::abs(xi_n) > outer) || !(std::abs(xi_p) > outer)) {
+        return false;
+    }
+    kinks.add(T{0});
+    for (const double t : remainder_breaks) {
+        const T s = std::sqrt(static_cast<T>(t) * tau);
+        breaks.add(s);
+        breaks.add(-s);
+    }
+    out = remainder_pair_part(xi_n, xi_p, gamma, tau, -outer, outer, kinks, breaks) / T{4};
+    return true;
+}
+
 }  // namespace
 
 template<ScalarPhysical T>
@@ -236,6 +359,10 @@ T real_lindhard_kk(WaveVector<T> q,
     const T xi_p = branch_xi(omega, q, T{1});
     if (tau.raw() <= T{0}) {
         return analytic_stratonovich_re_contribution(xi_n, xi_p, gamma.raw(), q_raw);
+    }
+    T paired{0};
+    if (remainder_pair(xi_n, xi_p, gamma.raw(), tau.raw(), paired)) {
+        return step_contribution(xi_n, xi_p, gamma.raw(), q_raw) + paired;
     }
     return step_contribution(xi_n, xi_p, gamma.raw(), q_raw) +
            (remainder_hilbert(xi_n, gamma.raw(), tau.raw()) -
