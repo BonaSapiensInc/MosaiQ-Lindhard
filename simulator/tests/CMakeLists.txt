@@ -22,6 +22,15 @@ target_compile_options(test_lindhard PRIVATE -UNDEBUG)
 
 add_test(NAME LindhardTest COMMAND test_lindhard)
 
+# NUM-R0-XI-DIFF-001 regression. The source includes engine/Lindhard.cpp to reach its internals.
+add_executable(test_xi_diff_regression test_xi_diff_regression.cpp)
+
+target_link_libraries(test_xi_diff_regression PRIVATE mosaiq::mosaiq)
+
+target_compile_options(test_xi_diff_regression PRIVATE -UNDEBUG)
+
+add_test(NAME LindhardXiDiffRegressionTest COMMAND test_xi_diff_regression)
+
 add_executable(test_rpa test_rpa.cpp)
 
 target_link_libraries(test_rpa PRIVATE mosaiq::mosaiq)
@@ -258,7 +267,7 @@ target_compile_options(test_berezinian PRIVATE
 
 add_test(NAME BerezinianTest COMMAND test_berezinian)
 
-# Phase 1 gates are opt-in. Default OFF leaves the existing 26 CTest targets.
+# Phase 1 gates are opt-in. Default OFF leaves the CTest targets above.
 if(MOSAIQ_LINDHARD_BUILD_PHASE1)
     add_subdirectory(phase1)
 endif()

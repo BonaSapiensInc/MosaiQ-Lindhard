@@ -105,6 +105,7 @@ The default build is FP64 / `std::complex<double>` and does not link MPFR. `mosa
 | Option | Default | Effect |
 |--------|---------|--------|
 | `MOSAIQ_LINDHARD_BUILD_PHASE1` | `OFF` | Builds the `lindhard/phase1` port |
+| `MOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF` | `OFF` | Compiles a GNU Phase 1 build with `-ffp-contract=off`. Requires GNU and `MOSAIQ_LINDHARD_BUILD_PHASE1=ON` |
 | `MOSAIQ_LINDHARD_BUILD_FP256` | `OFF` | Builds the opt-in `mosaiq_lindhard_fp256` library against user-installed MPFR 4.2.2 and GMP 6.3.0 |
 
 Full CTest runs recorded at `d7d7c91` (Release, Ninja, macOS x86_64):
@@ -137,6 +138,9 @@ These results are off-repository logs kept in an off-repository local archive. T
   - **Skipped checks.** The 34 `require` sites (60 checks at run time) after the failed guard were not verified separately in the default GCC 16.2.0 configuration. They passed in the two configurations above that disable FMA.
   - **Policy.** The Phase 1 gates stay on Apple clang 21.0.0. Relaxing the bit-for-bit check is not recommended; keep it as a drift guard.
   - **Portability.** Architectures where FMA is on by default, and other toolchains that contract floating-point expressions, can show the same failure.
+  - **Opt-in switch.** `-DMOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF=ON` adds `-ffp-contract=off` to every target of a GNU Phase 1 build and keeps `-march=native`. At `a6916f8`, where the switch was introduced, GCC 16.2.0 passes Phase 1 41/41 with it, including the checks that were skipped before. Apple clang 21.0.0 is unaffected and also passes 41/41. The switch is carried unchanged onto the `f4df9fa` lineage by `feat/num-r0-h1-h3-integration`.
+  - **Ladder log baselines.** The reference hash is the Apple clang 21.0.0 value `8d3c24fa4e2a9955ee80b29a819098928db04cba0a3284cfe4fa03d4ca882c2f`. GCC 16.2.0 with the switch has its own observed hash, `bed8df6efa038d884ccee9771ba673812fa1a227aa24a696eaa1ef623fbf74f2`, recorded on macOS x86_64. Compare each build only with its own toolchain's hash. The `re` difference of up to about `2.0e-14` from libstdc++'s 4-wide `std::transform_reduce` is kept as an observation, and the code is unchanged. See the [GCC baseline note](spin_polarization/phase1_port/q_mu_sinc_fp_audit/gcc16_phase1_contract_off_baseline_note.md).
+- **CTest count.** `LindhardXiDiffRegressionTest` adds one target to every test build. The counts above predate it, so the default suite now has 29 targets and the Phase 1 suite has 42. See the [StandardRPA baseline procedure](spin_polarization/vertex_gamma_tracks/standard_rpa_baseline_refix.md).
 - **80-bit `long double`.** The Apple clang 80-bit `long double` fallback is not adopted.
 - **GCC 16 `__float128`.** Limited to off-repository diagnostics (`GCC16_float128=OFFREPO_DIAG_ONLY`).
 

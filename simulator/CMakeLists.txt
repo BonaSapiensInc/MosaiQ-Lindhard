@@ -20,6 +20,9 @@ option(MOSAIQ_LINDHARD_BUILD_TESTS
 option(MOSAIQ_LINDHARD_BUILD_PHASE1
     "Build the Design-Only lindhard/phase1 port skeleton (headers; default OFF)"
     OFF)
+option(MOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF
+    "Compile a GNU Phase 1 build with -ffp-contract=off (default OFF; GNU and BUILD_PHASE1 only)"
+    OFF)
 option(MOSAIQ_LINDHARD_BUILD_FP256
     "Build the opt-in MPFR FP256 polylogarithm library (default OFF; FP64 stays the default)"
     OFF)
@@ -46,6 +49,21 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         add_compile_options($<$<CONFIG:Release>:-march=native>)
     endif()
+endif()
+
+# The Phase 1 Im chi drift guard compares mosaiq_lindhard with mosaiq_lindhard_phase1 bit for
+# bit, so contraction is disabled for the whole build tree rather than for one target.
+if(MOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR
+            "MOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF requires the GNU C++ compiler")
+    endif()
+    if(NOT MOSAIQ_LINDHARD_BUILD_PHASE1)
+        message(FATAL_ERROR
+            "MOSAIQ_LINDHARD_GCC_PHASE1_CONTRACT_OFF requires MOSAIQ_LINDHARD_BUILD_PHASE1=ON")
+    endif()
+    add_compile_options(-ffp-contract=off)
+    message(STATUS "MosaiQ-Lindhard: GCC_PHASE1_CONTRACT_OFF=ON — -ffp-contract=off")
 endif()
 
 # --- mosaiq_lindhard static library ---
