@@ -130,6 +130,7 @@ if(MOSAIQ_LINDHARD_BUILD_PHASE1)
     target_compile_options(mosaiq_lindhard_phase1 PRIVATE -UNDEBUG)
     message(STATUS
         "MosaiQ-Lindhard: BUILD_PHASE1=ON — phase1 skeleton enabled; physics_sc_claimed=false")
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MosaiqLindhardConcurrency.cmake)
 endif()
 
 # --- opt-in FP256 polylogarithm (default OFF; not linked into mosaiq_lindhard) ---
