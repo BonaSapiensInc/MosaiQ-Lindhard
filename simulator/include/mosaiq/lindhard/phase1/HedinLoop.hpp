@@ -19,6 +19,7 @@
 #include "mosaiq/lindhard/phase1/VertexEquation.hpp"
 #include "mosaiq/lindhard/phase1/VertexIntegralEquation.hpp"
 #include "mosaiq/lindhard/phase1/VertexDynamicKernel.hpp"
+#include "mosaiq/lindhard/phase1/PairFunctional.hpp"
 #include "mosaiq/lindhard/phase1/OctagonFeedback.hpp"
 #include "mosaiq/lindhard/phase1/CsOuterFlow.hpp"
 #include "mosaiq/lindhard/phase1/VertexParquetKernel.hpp"
@@ -904,9 +905,15 @@ struct HedinStage1DynamicOptions {
     dyn::KernelDependence dependence{dyn::KernelDependence::Full};
     dyn::DynamicGridSpec grid{};
     double omega_bar{0.0};  ///< external imaginary frequency / E_F
+    double q_bar{0.0};      ///< |q| / k_F; 0 keeps the default 1e-4
     int max_iter{60};
     double tol{1.0e-10};
     const dyn::KOmegaExecutor* executor{nullptr};
+    /// Frozen keeps chi_s fixed; the other modes derive Sigma_s and K_s from
+    /// one pair functional of the dressed G (full kernel only).
+    dyn::PairChannel s_channel{dyn::PairChannel::Frozen};
+    dyn::PairFunctionalSpec pair{};
+    bool decompose{false};  ///< split R_WTI by kernel term after the loop
 };
 
 struct HedinStage1DynamicIteration {
@@ -944,6 +951,10 @@ struct HedinStage1DynamicResult {
     std::complex<double> Gamma0_ref_input{};
     std::complex<double> K_phonon_input{};
     std::complex<double> chi_t{};
+    std::complex<double> chi_s_ext{}, chi_u_ext{};  ///< chi_s, chi_u at (q, W)
+    std::complex<double> chi_s_avg{}, chi_u_avg{};  ///< over the coupling ensemble
+    double omega_p_bar{0.0};  ///< sqrt(4 pi n) / E_F
+    bool finite_w{false};
     double k_f{0.0};
     double q{0.0};
     double W{0.0};
@@ -961,6 +972,8 @@ struct HedinStage1DynamicResult {
     bool mixing_off{true};
     bool frozen_inputs{true};
     bool compute_berezinian_called{false};
+    dyn::PairChannel s_channel{dyn::PairChannel::Frozen};
+    dyn::WtiDecomposition decomposition{};
 };
 
 [[nodiscard]] HedinStage1DynamicResult run_hedin_stage1_dynamic_kernel_sc(
@@ -1020,6 +1033,7 @@ struct HedinStage2OctagonResult {
     bool chi_frozen{true};
     bool mixing_off{true};
     bool compute_berezinian_called{false};
+    dyn::WtiDecomposition decomposition{};  ///< of the final state
 };
 
 [[nodiscard]] HedinStage2OctagonResult run_hedin_stage2_octagon_sc(

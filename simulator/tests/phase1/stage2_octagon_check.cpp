@@ -4,6 +4,9 @@
  *     [--exec=kokkos|mpi|serial]
  *     [--nr=<n>] [--nmu=<n>] [--nw=<n>] [--nphi=<n>] [--nq=<n>] [--kmax=<x>]
  *     [--max-iter=<n>] [--tol=<x>]
+ *     [--omega=<W/E_F>] [--q=<q/k_F>] [--npair=<n>] [--slice=1]
+ *     [--s-channel=frozen|direct|full] [--s-boundary=0|1] [--decomp=1]
+ *     [--s-nq=<n>] [--s-lmax=<n>] [--s-nsub=<n>]
  * Existing files are never overwritten.
  * ========================================================================== */
 
@@ -85,6 +88,118 @@ void put_pol(std::ostream& o, const std::string& k, const oct::Polarization& p)
     put(o, (k + "_no_vertex").c_str(), p.P_no_vertex);
 }
 
+void put_slice(std::ostream& o, const HedinStage2OctagonResult& r,
+                  const HedinStage1DynamicOptions& opt, bool force)
+{
+    const auto& s1 = r.stage1;
+    if (!s1.finite_w && !force) {
+        return;
+    }
+    const double e_f = 0.5 * s1.k_f * s1.k_f;
+    o << "\n[omega_slice]\nfinite_w_path=" << s1.finite_w << '\n'
+      << "q_bar=" << s1.q / s1.k_f << " omega_bar=" << s1.W / e_f
+      << " omega_p_bar=" << s1.omega_p_bar << " omega_over_omega_p=" << s1.W / e_f / s1.omega_p_bar
+      << '\n';
+    if (s1.finite_w) {
+        o << "pair_quadrature=composite_gauss_legendre_breakpoints_w=-W,0"
+          << " n_sub=" << opt.grid.n_pair_sub << '\n'
+          << "pair_identity=int_f*GG=int_f*(Ga-Gb)/D0+int_(f(w)-f(w-W))*Gb/D0+int_f*GG*(D0-d)/D0\n"
+          << "sigma_legs=both_on_common_absolute_nodes;C1_cubic_hermite_in_asinh(w/(0.05E_F))\n"
+          << "transfer=equal_reduced_(k,w);edge_value_held_beyond_source_range\n";
+    }
+    o << "channels=chi_t(q,W);chi_s(|k+k'+q|,w+w'+W);chi_u(|k-k'|,w-w')_via_I_u\n"
+      << "baseline_W0_split_boson_abs_R=4.0489328127015249e-08\n"
+      << "bare_check P=" << r.bare_P.real() << " P_lindhard=" << r.lindhard_P.real()
+      << " P_min=" << r.bare_P_minority.real()
+      << " P_min_lindhard=" << r.lindhard_P_minority.real() << " Pi=" << r.bare_Pi.real()
+      << " Pi_lindhard=" << r.lindhard_Pi.real() << "\nchannels";
+    put(o, "chi_t", s1.chi_t);
+    put(o, "chi_s_ext", s1.chi_s_ext);
+    put(o, "chi_u_ext", s1.chi_u_ext);
+    put(o, "chi_s_avg", s1.chi_s_avg);
+    put(o, "chi_u_avg", s1.chi_u_avg);
+    const auto& f = r.iterations.back();
+    o << "\nstage1_abs_R=" << s1.iterations.back().abs_R << "\nstage2";
+    put(o, "P", f.P_majority.P_red);
+    put(o, "P_no_vertex", f.P_majority.P_no_vertex);
+    put(o, "P_min", f.P_minority.P_red);
+    put(o, "Pi", f.Pi.P_red);
+    put(o, "Pi_no_vertex", f.Pi.P_no_vertex);
+    put(o, "P_abs", f.P_majority.P);
+    put(o, "continuity", f.P_majority.continuity);
+    put(o, "W_el", f.split.W_el);
+    put(o, "W_ion", f.split.W_ion);
+    put(o, "D", f.D);
+    put(o, "D_full", f.split.D_full);
+    o << "\n\n";
+}
+
+void put_pair(std::ostream& o, const dyn::WtiDecomposition& d,
+              const HedinStage1DynamicOptions& opt)
+{
+    const bool full = opt.s_channel == dyn::PairChannel::Full;
+    o << "\n[pair_functional]\n"
+      << "s_channel=" << dyn::pair_channel_name(opt.s_channel) << '\n'
+      << "b(Q)=(1/D_F)int_theta(p)G(p)theta(Q-p)G(Q-p);theta=[|k|<=k_cut];G=dressed\n"
+      << "Phi_s[G]=(D_F/2)int_Q[ln(1+I*b)-I*b];I=Re(I_s)\n"
+      << "T=(2/D_F)dPhi_s/db=-I^2*b/(1+I*b)\n"
+      << "Sigma_s(k)=dPhi_s/dG(k)=int_T(k+p)G(p);Sigma_s(k+q)=int_T(k+q+p)G(p)\n"
+      << "K_s=T(k+k'+q)" << (full ? "+2*int_Q_G(Q-k)V(Q)G(Q-k')/D_F" : "") << '\n'
+      << "V(Q)=-I^2/((1+I*b(Q))(1+I*b(Q+q)))\n"
+      << "dT_dG_in_K=" << full << " regulator_flux_in_K=" << (full && opt.pair.boundary)
+      << "\nregulator_flux=(1/D_F)int_[theta(p)-theta(p+q)]G(p+q)theta(Q-p)G(Q-p)\n"
+      << "n_q=" << opt.pair.n_q << " l_max=" << opt.pair.l_max
+      << " n_nu_extra=" << opt.pair.n_nu_extra << " n_sub=" << opt.pair.n_sub
+      << " n_table_q=" << opt.pair.n_table_q << " max_rank=" << opt.pair.max_rank
+      << " rank_tol=" << opt.pair.rank_tol << '\n';
+    if (!d.terms.empty()) {
+        o << "I=" << d.I.real();
+        put(o, "b_ref", d.b_ref);
+        put(o, "b_ref_bare", d.b_ref_bare);
+        o << " fd_check_T=" << d.fd_T << " fd_check_V=" << d.fd_V << '\n';
+    }
+}
+
+void put_decomp(std::ostream& o, const dyn::WtiDecomposition& d, bool paired)
+{
+    o << "\n[wti_decomposition]\n# R = q.dGamma + dSigma; q.dGamma = iW*dGamma0 - q*dGammax;"
+         " dSigma = Sigma(k+q) - Sigma(k)\n";
+    for (const auto& t : d.terms) {
+        o << "term=" << t.name;
+        put(o, "Sigma", t.Sigma);
+        put(o, "dSigma", t.dSigma);
+        put(o, "dGamma0", t.dGamma0);
+        put(o, "dGammax", t.dGammax);
+        put(o, "q_dGamma", t.q_dGamma);
+        put(o, "R", t.R);
+        o << " abs_R=" << std::abs(t.R) << '\n';
+    }
+    o << "total";
+    put(o, "R", d.total);
+    o << " abs_R=" << std::abs(d.total) << '\n';
+    if (!paired) {
+        return;
+    }
+    const auto line = [&](const char* k, Z v) {
+        o << "s_part=" << k;
+        put(o, "v", v);
+        put(o, "over_dSigma", v / d.s_dSigma);
+        o << " abs=" << std::abs(v) << '\n';
+    };
+    o << "# s channel on this state; *_solved use the solved Gamma, *_shift contract K with"
+         " G(p)-G(p+q)\n";
+    line("dSigma", d.s_dSigma);
+    line("direct_solved", d.s_direct);
+    line("dTdG_solved", d.s_induced);
+    line("flux_solved", d.s_boundary);
+    line("direct_shift", d.c_direct);
+    line("dTdG_shift", d.c_induced);
+    line("flux_shift", d.c_boundary);
+    line("R_direct_only", d.s_dSigma + d.s_direct);
+    line("R_direct_dTdG", d.s_dSigma + d.s_direct + d.s_induced);
+    line("R_direct_dTdG_flux", d.s_dSigma + d.s_direct + d.s_induced + d.s_boundary);
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -92,7 +207,9 @@ int main(int argc, char** argv)
     std::map<std::string, std::string> arg{{"schur", "split-boson"},
                                            {"exec", "kokkos"}};
     const std::vector<std::string> known{"schur", "exec", "tol", "out", "nr", "nmu", "nw", "nphi",
-                                         "nq", "kmax", "max-iter"};
+                                         "nq", "kmax", "max-iter", "omega", "q", "npair", "slice",
+                                         "s-channel", "s-boundary", "decomp", "s-nq", "s-lmax",
+                                         "s-nsub"};
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const auto eq = a.find('=');
@@ -160,6 +277,20 @@ int main(int argc, char** argv)
         geti("max-iter", s2.max_iter);
         getd("tol", s2.tol);
         getd("kmax", opt.grid.k_max_bar);
+        getd("omega", opt.omega_bar);
+        getd("q", opt.q_bar);
+        if (arg.count("s-channel") != 0) {
+            opt.s_channel = dyn::parse_pair_channel(arg["s-channel"]);
+        }
+        const bool paired = opt.s_channel != dyn::PairChannel::Frozen;
+        opt.pair.boundary = arg.count("s-boundary") == 0 || arg["s-boundary"] != "0";
+        opt.decompose = arg.count("decomp") != 0 && arg["decomp"] != "0";
+        geti("s-nq", opt.pair.n_q);
+        geti("s-lmax", opt.pair.l_max);
+        geti("s-nsub", opt.pair.n_sub);
+        if (arg.count("npair") != 0) {
+            opt.grid.n_pair_sub = std::stoi(arg["npair"]);
+        }
 
         const std::map<std::string, oct::SchurMode> modes{
             {"legacy", oct::SchurMode::Legacy}, {"off", oct::SchurMode::Off},
@@ -193,7 +324,9 @@ int main(int argc, char** argv)
           << "mixing=off\nupdate=direct_substitution\nkernel=full\nsignature="
           << dyn::dependence_signature(s1.dependence) << '\n'
           << "feedback=G,Gamma->P,Pi->W,D->Lambda0,K_phonon->K->Sigma->G->Gamma\n"
-          << "frozen=chi_s,chi_t,chi_u,Gamma_ee_ref,Gamma_ep,Gamma_phph,v,D0\n"
+          << (paired ? "frozen=chi_s_of_coupling_ensemble,chi_t,chi_u,Gamma_ee_ref,Gamma_ep,"
+                       "Gamma_phph,v,D0\n"
+                     : "frozen=chi_s,chi_t,chi_u,Gamma_ee_ref,Gamma_ep,Gamma_phph,v,D0\n")
           << "cs_flow=held_at_stage1_values\n"
           << "new_channel=0\ns_0=unassigned\nepsilon_WTI=unassigned\nr_WTI=undefined\n"
           << "wt_projection=off\ncomputeBerezinian_called=0\n"
@@ -230,7 +363,8 @@ int main(int argc, char** argv)
         }
         o << "Lambda0_n=Lambda0*Re(W_n)/Re(W_0)\nLambda=Lambda0_n*Gamma0/Gamma0_ref\n"
           << "K_phonon=" << (exact ? "W_ion" : "lambda*D*Gamma_ep")
-          << "\nSigma=int_(I_t+K_phonon)*G\n"
+          << (paired ? "\nSigma=int_(Lambda+Phi_u+K_phonon)*G+Sigma_s\n"
+                     : "\nSigma=int_(I_t+K_phonon)*G\n")
           << "inner_start=previous_outer_state\n"
           << "momentum_quadrature=sinc_k=k_F(1+c_sinh(u)),mu=tanh(s),cell_averaged_G\n"
           << "frequency_quadrature=gauss_legendre_w=E_F*t/(1-t)\n"
@@ -247,7 +381,8 @@ int main(int argc, char** argv)
           << env.host_threads() << " backend=" << env.host_backend()
           << " parallel_calls=" << exec.calls << '\n'
           << "baseline_abs_R_WTI=" << r.baseline_abs_R
-          << "\nbaseline_source=stage1_dynamic_full\nstage1_inputs";
+          << "\nbaseline_source="
+          << (s1.finite_w ? "stage2_split_boson_W=0" : "stage1_dynamic_full") << "\nstage1_inputs";
         put(o, "P", r.P0);
         put(o, "P_min", r.P_minority0);
         put(o, "Pi", r.Pi0);
@@ -262,6 +397,16 @@ int main(int argc, char** argv)
           << " P_min=" << r.bare_P_minority.real()
           << " P_min_lindhard=" << r.lindhard_P_minority.real() << " Pi=" << r.bare_Pi.real()
           << " Pi_lindhard=" << r.lindhard_Pi.real() << "\n\n";
+        put_slice(o, r, opt, arg.count("slice") != 0);
+        if (paired) {
+            put_pair(o, r.decomposition, opt);
+        }
+        if (opt.decompose) {
+            put_decomp(o, r.decomposition, paired);
+        }
+        if (paired || opt.decompose) {
+            o << '\n';
+        }
         o << "summary converged=" << r.converged << " iterations=" << r.iterations.size()
           << " fixed_point_residual=" << r.final_fixed_point_residual
           << " abs_R_WTI=" << r.final_abs_R << " stage1_abs_R_WTI=" << f1.abs_R

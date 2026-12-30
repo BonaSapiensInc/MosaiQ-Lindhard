@@ -13,6 +13,7 @@
 #include "mosaiq/lindhard/phase1/VertexIntegralEquation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <vector>
@@ -50,6 +51,30 @@ using Z = std::complex<double>;
 }
 
 inline constexpr double pp_nu_floor = 1.0e-4;
+
+/// chi_ph without the cancellation of the closed form at large nu/Q.
+/// F = (1/(2Q)) int_0^1 k dk log1p(8 k Q^3 / ((Q^2 - 2kQ)^2 + nu^2)).
+/// Used on the finite-W path; the closed form is kept where it is accurate.
+[[nodiscard]] inline Z chi_ph_stable(double Q, double nu)
+{
+    const double q = std::max(std::abs(Q), 1.0e-7);
+    const double v = std::abs(nu);
+    if (v < 4.0 * (2.0 * q + q * q)) {
+        return chi_ph(Q, nu);
+    }
+    static const std::array<std::vector<double>, 2> rule = [] {
+        std::array<std::vector<double>, 2> r;
+        gauss_legendre_nodes(24, r[0], r[1]);
+        return r;
+    }();
+    double F = 0.0;
+    for (std::size_t i = 0; i < rule[0].size(); ++i) {
+        const double k = 0.5 * (rule[0][i] + 1.0);
+        const double lo = q * q - 2.0 * k * q;
+        F += 0.5 * rule[1][i] * k * std::log1p(8.0 * k * q * q * q / (lo * lo + v * v));
+    }
+    return Z{-F / (2.0 * q), 0.0};
+}
 
 /// Gauss-Legendre rule cached for the radial pp integral.
 struct GaussRule {

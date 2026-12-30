@@ -3,6 +3,7 @@
  *   stage3_cs_flow_check --out=<record> [--steps=<n>] [--dell=<x>]
  *     [--exec=kokkos|mpi|serial] [--nr=<n>] [--nmu=<n>] [--nw=<n>] [--nphi=<n>]
  *     [--nq=<n>] [--kmax=<x>] [--max-iter=<n>] [--tol=<x>]
+ *     [--omega=<W/E_F>] [--q=<q/k_F>] [--npair=<n>] [--slice=1]
  * Existing files are never overwritten.
  * ========================================================================== */
 
@@ -77,13 +78,59 @@ void put_inner(std::ostream& o, const HedinStage1DynamicIteration& it)
       << " rank=" << it.factor_rank << " factor_error=" << it.factor_error;
 }
 
+void put_slice(std::ostream& o, const HedinStage2OctagonResult& r,
+                  const HedinStage1DynamicOptions& opt, bool force)
+{
+    const auto& s1 = r.stage1;
+    if (!s1.finite_w && !force) {
+        return;
+    }
+    const double e_f = 0.5 * s1.k_f * s1.k_f;
+    o << "\n[omega_slice]\nfinite_w_path=" << s1.finite_w << '\n'
+      << "q_bar=" << s1.q / s1.k_f << " omega_bar=" << s1.W / e_f
+      << " omega_p_bar=" << s1.omega_p_bar << " omega_over_omega_p=" << s1.W / e_f / s1.omega_p_bar
+      << '\n';
+    if (s1.finite_w) {
+        o << "pair_quadrature=composite_gauss_legendre_breakpoints_w=-W,0"
+          << " n_sub=" << opt.grid.n_pair_sub << '\n'
+          << "pair_identity=int_f*GG=int_f*(Ga-Gb)/D0+int_(f(w)-f(w-W))*Gb/D0+int_f*GG*(D0-d)/D0\n"
+          << "sigma_legs=both_on_common_absolute_nodes;C1_cubic_hermite_in_asinh(w/(0.05E_F))\n"
+          << "transfer=equal_reduced_(k,w);edge_value_held_beyond_source_range\n";
+    }
+    o << "channels=chi_t(q,W);chi_s(|k+k'+q|,w+w'+W);chi_u(|k-k'|,w-w')_via_I_u\n"
+      << "baseline_W0_split_boson_abs_R=4.0489328127015249e-08\n"
+      << "bare_check P=" << r.bare_P.real() << " P_lindhard=" << r.lindhard_P.real()
+      << " P_min=" << r.bare_P_minority.real()
+      << " P_min_lindhard=" << r.lindhard_P_minority.real() << " Pi=" << r.bare_Pi.real()
+      << " Pi_lindhard=" << r.lindhard_Pi.real() << "\nchannels";
+    put(o, "chi_t", s1.chi_t);
+    put(o, "chi_s_ext", s1.chi_s_ext);
+    put(o, "chi_u_ext", s1.chi_u_ext);
+    put(o, "chi_s_avg", s1.chi_s_avg);
+    put(o, "chi_u_avg", s1.chi_u_avg);
+    const auto& f = r.iterations.back();
+    o << "\nstage1_abs_R=" << s1.iterations.back().abs_R << "\nstage2";
+    put(o, "P", f.P_majority.P_red);
+    put(o, "P_no_vertex", f.P_majority.P_no_vertex);
+    put(o, "P_min", f.P_minority.P_red);
+    put(o, "Pi", f.Pi.P_red);
+    put(o, "Pi_no_vertex", f.Pi.P_no_vertex);
+    put(o, "P_abs", f.P_majority.P);
+    put(o, "continuity", f.P_majority.continuity);
+    put(o, "W_el", f.split.W_el);
+    put(o, "W_ion", f.split.W_ion);
+    put(o, "D", f.D);
+    put(o, "D_full", f.split.D_full);
+    o << "\n\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     std::map<std::string, std::string> arg{{"exec", "kokkos"}};
     const std::vector<std::string> known{"steps", "dell", "exec", "tol", "out", "nr", "nmu", "nw", "nphi",
-                                         "nq", "kmax", "max-iter"};
+                                         "nq", "kmax", "max-iter", "omega", "q", "npair", "slice"};
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const auto eq = a.find('=');
@@ -154,6 +201,11 @@ int main(int argc, char** argv)
         geti("steps", fl.n_steps);
         getd("dell", fl.d_ell);
         getd("kmax", opt.grid.k_max_bar);
+        getd("omega", opt.omega_bar);
+        getd("q", opt.q_bar);
+        if (arg.count("npair") != 0) {
+            opt.grid.n_pair_sub = std::stoi(arg["npair"]);
+        }
 
         const auto r = run_hedin_stage3_cs_flow(HedinLoopOptions{}, fl);
         if (!r.mixing_off || r.compute_berezinian_called || !r.windows_unmixed ||
@@ -208,6 +260,7 @@ int main(int argc, char** argv)
             max_step = std::max(max_step, std::abs(p.delta_abs_R));
             max_fp = std::max(max_fp, p.fixed_point_residual);
         }
+        put_slice(o, r.stage2, opt, arg.count("slice") != 0);
         o << "summary closed=" << r.closed << " steps_done=" << r.points.size() - 1
           << " ell_e=" << pf.ell_e << " ell_ph=" << pf.ell_ph << " abs_R_WTI=" << pf.abs_R
           << " ell0_abs_R_WTI=" << p0.abs_R
@@ -228,6 +281,9 @@ int main(int argc, char** argv)
                   << " beta_phph=" << p.flow.beta.phph << " drv_W=" << p.flow.drivers.W
                   << " drv_D=" << p.flow.drivers.D << " drv_Pi=" << p.flow.drivers.Pi
                   << " drv_GG=" << p.flow.drivers.GG;
+                if (s1.finite_w) {
+                    o << " slice_q=" << p.flow.q << " slice_W=" << p.flow.W;
+                }
             }
             o << " D_rebuilt=" << p.D_rebuilt.real() << " D_full_rebuilt=" << p.D_full_rebuilt.real()
               << " r_dx_rebuilt=" << p.r_dx_rebuilt << " P=" << it.P_majority.P_red.real()

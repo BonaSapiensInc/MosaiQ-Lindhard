@@ -3,7 +3,7 @@
  *   stage1_dynamic_kernel_check --out=<record>
  *     [--kernel=full|k_indep_omega_transfer|k_transfer_omega_indep|both_transfer|all]
  *     [--exec=kokkos|mpi|serial] [--nr=<n>] [--nmu=<n>] [--nw=<n>] [--nphi=<n>]
- *     [--nq=<n>] [--kmax=<x>] [--omega=<W/E_F>] [--max-iter=<n>]
+ *     [--nq=<n>] [--kmax=<x>] [--omega=<W/E_F>] [--q=<q/k_F>] [--max-iter=<n>]
  * Existing files are never overwritten.
  * ========================================================================== */
 
@@ -64,7 +64,7 @@ int main(int argc, char** argv)
     std::map<std::string, std::string> arg{{"kernel", MOSAIQ_LINDHARD_DYNAMIC_KERNEL},
                                            {"exec", "kokkos"}};
     const std::vector<std::string> known{"kernel", "exec", "out", "nr", "nmu", "nw", "nphi",
-                                         "nq", "kmax", "omega", "max-iter"};
+                                         "nq", "kmax", "omega", "q", "max-iter"};
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const auto eq = a.find('=');
@@ -132,6 +132,7 @@ int main(int argc, char** argv)
         geti("max-iter", opt.max_iter);
         getd("kmax", opt.grid.k_max_bar);
         getd("omega", opt.omega_bar);
+        getd("q", opt.q_bar);
 
         std::vector<dyn::KernelDependence> kinds;
         if (arg["kernel"] == "all") {
@@ -184,7 +185,12 @@ int main(int argc, char** argv)
                      << "k_cut_bar=" << r.k_cut_bar << "\nw_min=" << r.w_min
                      << "\nw_max=" << r.w_max << "\nq=" << r.q << "\nW_ext=" << r.W << '\n'
                      << "factor_tol=" << opt.grid.factor_tol << "\nfixed_point_tol=" << opt.tol
-                     << "\nbare_pair_over_dos=" << r.bare_pair_over_dos << '\n'
+                     << "\nbare_pair_over_dos=" << r.bare_pair_over_dos << '\n';
+                if (r.finite_w) {
+                    head << "finite_w_pair_quadrature=composite_gauss_legendre_breakpoints_w=-W,0;"
+                            "rearranged_GG_identity;both_sigma_legs_on_common_nodes\n";
+                }
+                head
                      << "inputs";
                 put(head, "Lambda0", r.Lambda0_input);
                 put(head, "Gamma0_ref", r.Gamma0_ref_input);

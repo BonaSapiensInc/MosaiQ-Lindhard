@@ -123,6 +123,9 @@ struct Polarization {
                                                      const std::array<std::vector<Z>, 2>& S,
                                                      double dmu, const dyn::KOmegaExecutor* ex)
 {
+    if (from.grid.finite_w || to.grid.finite_w) {
+        throw std::invalid_argument("octagon transfer: use finite_w_polarization at W > 0");
+    }
     if (from.grid.nodes.size() != to.grid.nodes.size() ||
         from.grid.w.size() != to.grid.w.size()) {
         throw std::invalid_argument("octagon transfer: node layouts differ");
@@ -135,6 +138,74 @@ struct Polarization {
         }
     }
     return dyn::build_propagators(to.grid, T, dmu * scale, ex).P;
+}
+
+/// Finite-W polarization of species `to` from the dressed fields of `from`.
+/// S[0] = Sigma(k, w), S[1] = Sigma(k+q, w) on absolute w, gamma on the pair
+/// frequency w. Fields are carried at equal reduced (k/k_F, w/E_F) and held
+/// at their edge values beyond the source range. Empty gamma: bare vertex.
+[[nodiscard]] inline Polarization finite_w_polarization(const SpeciesGrid& from,
+                                                        const SpeciesGrid& to,
+                                                        const std::array<std::vector<Z>, 2>& S,
+                                                        double dmu, const std::vector<Z>& gamma,
+                                                        const dyn::KOmegaExecutor* ex)
+{
+    const auto& g = to.grid;
+    const std::size_t n = g.nodes.size(), nw = from.grid.w.size();
+    if (from.grid.nodes.size() != n || S[0].size() < n * (nw + 1) ||
+        S[1].size() < n * (nw + 1) || (!gamma.empty() && gamma.size() != 3 * n * nw)) {
+        throw std::invalid_argument("octagon transfer: field size mismatch");
+    }
+    const double scale = g.e_f / from.grid.e_f;
+    std::vector<double> axis = from.grid.w;
+    for (auto& w : axis) {
+        w *= scale;
+    }
+    const dyn::PairRule rule = dyn::make_pair_rule(g, axis);
+    dyn::PairSource src;
+    src.Sa = &S[0];
+    src.Sb = &S[1];
+    src.stride = nw + 1;
+    src.dmu = dmu * scale;
+    src.amp = scale;
+    std::vector<double> buf;
+    dyn::map_kw(ex, n, 1, 6, buf, [&](std::size_t j, std::size_t, double* o) {
+        const Z gx_bare{(g.nodes[j].kx + 0.5 * g.q) / to.mass, 0.0};
+        const auto gam = [&](const dyn::Stencil& t, std::size_t c) {
+            if (gamma.empty()) {
+                return c == 0 ? Z{1.0, 0.0} : gx_bare;
+            }
+            return t.eval([&](std::size_t i) { return gamma[3 * (j * nw + i) + c]; });
+        };
+        Z p0{}, pb{}, px{};
+        dyn::for_each_pair_weight(
+            g, j, rule, src,
+            [&](const dyn::Stencil& at, const dyn::Stencil& dn, Z a, Z b) {
+                pb += a;
+                const Z g0 = gam(at, 0), gx = gam(at, 1);
+                p0 += a * g0;
+                px += a * gx;
+                if (b != Z{}) {
+                    p0 += b * (g0 - gam(dn, 0));
+                    px += b * (gx - gam(dn, 1));
+                }
+            });
+        const double wt = wick_prefactor * g.nodes[j].weight;
+        dyn::store(o, wt * p0);
+        dyn::store(o + 2, wt * pb);
+        dyn::store(o + 4, wt * px);
+    });
+    Polarization out;
+    Z bare{};
+    for (std::size_t j = 0; j < n; ++j) {
+        out.P += dyn::load(&buf[6 * j]);
+        bare += dyn::load(&buf[6 * j + 2]);
+        out.P_x += dyn::load(&buf[6 * j + 4]);
+    }
+    out.P_red = out.P / to.dos;
+    out.P_no_vertex = bare / to.dos;
+    out.continuity = Z{0.0, g.W} * out.P - g.q * out.P_x;
+    return out;
 }
 
 struct LinearSolve {

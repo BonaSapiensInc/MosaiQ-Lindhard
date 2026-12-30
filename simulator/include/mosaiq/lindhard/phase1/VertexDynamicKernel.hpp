@@ -150,6 +150,8 @@ struct DynamicGridSpec {
     double mu_extent{2.5};
     int n_q_table{160};
     double factor_tol{1.0e-8};
+    bool finite_w{false};    ///< finite-W treatment (set by the loop for W > 0)
+    int n_pair_sub{3};       ///< Gauss points per panel of the pair rule
 };
 
 struct KNode {
@@ -173,6 +175,7 @@ struct DynamicGrid {
     KNode obs{};
     std::vector<double> w{};
     std::vector<double> ww{};  ///< includes 1/(2 pi)
+    bool finite_w{false};      ///< both legs of Sigma live on the absolute nodes w
 };
 
 [[nodiscard]] inline DynamicGrid make_dynamic_grid(const DynamicGridSpec& spec, double k_f,
@@ -245,6 +248,9 @@ struct DynamicGrid {
     }
     g.w.insert(g.w.end(), pos.begin(), pos.end());
     g.ww.insert(g.ww.end(), wt.begin(), wt.end());
+    // Sigma and Gamma are smooth in w and keep these nodes; the kinks of GG
+    // at w = -W and w = 0 are resolved by the pair rule below.
+    g.finite_w = spec.finite_w && W > 0.0;
     return g;
 }
 
@@ -281,6 +287,265 @@ struct DynamicGrid {
         return ((ib - ia) - 0.5 * d * (ib * ib - ia * ia)) / L;
     }
     return (clog1p(d / B) - clog1p(d / A)) / (d * L);
+}
+
+// ------------------------------------------------------ finite-W pair measure
+
+/// log(1 + r) accurate for small |r|.
+[[nodiscard]] inline Z clog1p_acc(Z r) noexcept
+{
+    const double m = std::abs(r);
+    if (m < 1.0e-2) {
+        Z t = r, s = r;
+        for (int k = 2; k <= 9; ++k) {
+            t *= -r;
+            s += t / static_cast<double>(k);
+        }
+        return s;
+    }
+    return Z{0.5 * std::log1p(2.0 * r.real() + std::norm(r)), std::arg(1.0 + r)};
+}
+
+/// (1/(b-a)) int_a^b dxi/(z-xi), stable far from the cell.
+[[nodiscard]] inline Z cell_G_acc(Z z, double a, double b) noexcept
+{
+    const Z A = z - a, B = z - b;
+    const double L = b - a;
+    if (std::abs(A) > std::abs(B)) {
+        return -clog1p_acc(-L / A) / L;
+    }
+    return clog1p_acc(L / B) / L;
+}
+
+/// Cell average of 1/((z0-xi)(z1-xi)) with d = z0 - z1 supplied exactly.
+[[nodiscard]] inline Z cell_pair_acc(Z z0, Z z1, Z d, double a, double b) noexcept
+{
+    if ((z0.imag() < 0.0) != (z1.imag() < 0.0)) {
+        return (cell_G_acc(z1, a, b) - cell_G_acc(z0, a, b)) / d;
+    }
+    const Z A = z1 - a, B = z1 - b;
+    const double L = b - a;
+    if (std::abs(d) <= 1.0e-6 * std::min(std::abs(A), std::abs(B))) {
+        const Z ia = 1.0 / A, ib = 1.0 / B;
+        return ((ib - ia) - 0.5 * d * (ib * ib - ia * ia)) / L;
+    }
+    return (clog1p_acc(d / B) - clog1p_acc(d / A)) / (d * L);
+}
+
+/// Interpolation stencil; the edge value is held beyond the ends.
+struct Stencil {
+    std::array<std::size_t, 4> i{};
+    std::array<double, 4> c{};
+    std::size_t n{0};
+    template <class F>
+    [[nodiscard]] Z eval(F&& f) const
+    {
+        Z s{};
+        for (std::size_t m = 0; m < n; ++m) {
+            s += c[m] * f(i[m]);
+        }
+        return s;
+    }
+};
+
+/// C1 cubic Hermite interpolation in y = asinh(w / y0). The weights depend
+/// only on w, so the same stencil scatters quadrature weights back.
+[[nodiscard]] inline Stencil make_stencil(const std::vector<double>& y, double y0, double w)
+{
+    Stencil st;
+    const double v = std::asinh(w / y0);
+    const std::size_t N = y.size();
+    if (v <= y.front() || v >= y.back()) {
+        st.n = 1;
+        st.i[0] = v <= y.front() ? 0 : N - 1;
+        st.c[0] = 1.0;
+        return st;
+    }
+    const auto k =
+        static_cast<std::size_t>(std::upper_bound(y.begin(), y.end(), v) - y.begin()) - 1;
+    const double h = y[k + 1] - y[k];
+    const double t = (v - y[k]) / h;
+    const double h00 = (1.0 + 2.0 * t) * (1.0 - t) * (1.0 - t);
+    const double h10 = t * (1.0 - t) * (1.0 - t) * h;
+    const double h01 = t * t * (3.0 - 2.0 * t);
+    const double h11 = t * t * (t - 1.0) * h;
+    const std::size_t b = k == 0 ? 0 : k - 1;
+    st.n = std::min<std::size_t>(4, N - b);
+    for (std::size_t m = 0; m < st.n; ++m) {
+        st.i[m] = b + m;
+    }
+    const auto add = [&](std::size_t i, double c) { st.c[i - b] += c; };
+    // Slope at node i: three-point derivative on the nonuniform nodes.
+    const auto slope = [&](std::size_t i, double c) {
+        if (i == 0 || i + 1 == N) {
+            const std::size_t l = i == 0 ? 0 : N - 2;
+            const double e = c / (y[l + 1] - y[l]);
+            add(l, -e);
+            add(l + 1, e);
+            return;
+        }
+        const double hl = y[i] - y[i - 1], hr = y[i + 1] - y[i];
+        const double cl = -hr / (hl * (hl + hr));
+        const double cr = hl / (hr * (hl + hr));
+        add(i - 1, c * cl);
+        add(i, -c * (cl + cr));
+        add(i + 1, c * cr);
+    };
+    add(k, h00);
+    add(k + 1, h01);
+    slope(k, h10);
+    slope(k + 1, h11);
+    return st;
+}
+
+/// Composite Gauss rule over the whole axis. Panels end at every source node
+/// and at each kink; long panels are split geometrically away from the kinks.
+inline void composite_rule(const std::vector<double>& src, const std::vector<double>& kinks,
+                           double scale, int n_sub, std::vector<double>& x,
+                           std::vector<double>& wt)
+{
+    std::vector<double> e(src);
+    e.insert(e.end(), kinks.begin(), kinks.end());
+    // Geometric refinement around each kink, out to the source range and beyond.
+    const double reach = std::max(std::abs(src.front()), std::abs(src.back()));
+    double span = 4.0 * reach + 8.0 * scale;
+    for (const double c : kinks) {
+        span = std::max(span, 2.0 * std::abs(c));
+    }
+    for (const double c : kinks) {
+        for (double d = 0.02 * scale; d < span; d *= 3.0) {
+            e.push_back(c - d);
+            e.push_back(c + d);
+        }
+    }
+    std::sort(e.begin(), e.end());
+    std::vector<double> u{e.front()};
+    for (const double v : e) {
+        if (v - u.back() > 1.0e-9 * scale) {
+            u.push_back(v);
+        }
+    }
+    const GaussRule r(n_sub);
+    const double tp = 2.0 * std::numbers::pi;
+    x.clear();
+    wt.clear();
+    const GaussRule tail(8);
+    const auto add_tail = [&](double c, double sg) {
+        const double s = std::max(scale, std::abs(c));
+        for (std::size_t i = 0; i < tail.x.size(); ++i) {
+            const double t = 0.5 * (tail.x[i] + 1.0);
+            x.push_back(c + sg * s * t / (1.0 - t));
+            wt.push_back(0.5 * tail.w[i] * s / ((1.0 - t) * (1.0 - t)) / tp);
+        }
+    };
+    add_tail(u.front(), -1.0);
+    for (std::size_t p = 0; p + 1 < u.size(); ++p) {
+        const double L = 0.5 * (u[p + 1] - u[p]);
+        for (std::size_t i = 0; i < r.x.size(); ++i) {
+            x.push_back(u[p] + L * (r.x[i] + 1.0));
+            wt.push_back(L * r.w[i] / tp);
+        }
+    }
+    add_tail(u.back(), 1.0);
+}
+
+/// Self-energies on the source nodes; row j starts at j * stride.
+struct PairSource {
+    const std::vector<Z>* Sa{nullptr};  ///< Sigma(k, w)
+    const std::vector<Z>* Sb{nullptr};  ///< Sigma(k+q, w) at absolute w
+    std::size_t stride{0};
+    double dmu{0.0};
+    double amp{1.0};
+};
+
+struct PairNodes {
+    std::vector<double> s{}, wt{};
+    std::vector<Stencil> at{}, other{};
+};
+
+struct PairRule {
+    PairNodes same{};  ///< absolute w, kink at 0; other = w - W
+    PairNodes pair{};  ///< pair w, kinks at -W and 0; other = w + W
+    Stencil ref{};
+};
+
+/// `src` holds the source nodes already expressed in the units of g.
+[[nodiscard]] inline PairRule make_pair_rule(const DynamicGrid& g, const std::vector<double>& src)
+{
+    if (g.spec.n_pair_sub < 1) {
+        throw std::invalid_argument("dynamic grid: invalid pair rule");
+    }
+    const double y0 = 0.05 * g.e_f;
+    std::vector<double> y(src.size());
+    for (std::size_t i = 0; i < src.size(); ++i) {
+        y[i] = std::asinh(src[i] / y0);
+    }
+    PairRule r;
+    const auto fill = [&](PairNodes& p, const std::vector<double>& kinks, double sh) {
+        composite_rule(src, kinks, g.e_f, g.spec.n_pair_sub, p.s, p.wt);
+        for (const double s : p.s) {
+            p.at.push_back(make_stencil(y, y0, s));
+            p.other.push_back(make_stencil(y, y0, s + sh));
+        }
+    };
+    fill(r.same, {0.0}, -g.W);
+    fill(r.pair, {-g.W, 0.0}, g.W);
+    r.ref = make_stencil(y, y0, 0.0);
+    return r;
+}
+
+/// Exact rearrangement of int f(w) G_a(w) G_b(w+W) dw, with
+/// G_a(w) = <1/(iw + dmu - xi - S_a(w))>,
+/// G_b(w) = <1/(iw + dmu - delta - xi - S_b(w))>,
+/// d(w) = G_b^-1(w+W) - G_a^-1(w) and a constant D0 per node:
+///   int f GG = int f(w) (G_a(w) - G_b(w)) / D0
+///            + int [f(w) - f(w-W)] G_b(w) / D0
+///            + int f(w) GG(w) (D0 - d(w)) / D0.
+/// The O(1) parts that cancel between (-W, 0) and the rest of the axis drop
+/// out analytically. G_b is the same propagator that enters Sigma(k+q), so
+/// the discrete identity GG d = G_a - G_b(w+W) holds node by node.
+/// emit(at, other, local, moved) contributes
+/// local f(at) + moved [f(at) - f(other)].
+template <class Emit>
+inline void for_each_pair_weight(const DynamicGrid& g, std::size_t j, const PairRule& r,
+                                 const PairSource& src, Emit&& emit)
+{
+    const KNode& nd = g.nodes[j];
+    const Z* A = src.Sa->data() + j * src.stride;
+    const Z* B = src.Sb->data() + j * src.stride;
+    const auto sa = [&](const Stencil& t) {
+        return src.amp * t.eval([&](std::size_t i) { return A[i]; });
+    };
+    const auto sb = [&](const Stencil& t) {
+        return src.amp * t.eval([&](std::size_t i) { return B[i]; });
+    };
+    Z ref = sb(r.ref) - sa(r.ref);
+    if (std::abs(ref.imag()) > 0.5 * g.W) {
+        ref = Z{ref.real(), 0.0};  // any constant D0 is exact; keep |Im D0| >= W/2
+    }
+    const double a = nd.xi_a, b = nd.xi_b;
+    const Z inv = 1.0 / (Z{-nd.delta, g.W} - ref);
+    for (std::size_t p = 0; p < r.same.s.size(); ++p) {
+        const Z A0 = sa(r.same.at[p]);
+        const Z dab = nd.delta + (sb(r.same.at[p]) - A0);  // za - zb
+        const Z za = Z{src.dmu, r.same.s[p]} - A0;
+        const Z zb = za - dab;
+        const Z c = r.same.wt[p] * inv;
+        emit(r.same.at[p], r.same.other[p], c * (-dab * cell_pair_acc(za, zb, dab, a, b)),
+             c * cell_G_acc(zb, a, b));
+    }
+    for (std::size_t p = 0; p < r.pair.s.size(); ++p) {
+        const Z A0 = sa(r.pair.at[p]);
+        const Z dS1 = sb(r.pair.other[p]) - A0;
+        const Z rem = dS1 - ref;  // D0 - d
+        if (rem == Z{}) {
+            continue;
+        }
+        const Z za = Z{src.dmu, r.pair.s[p]} - A0;
+        const Z d = Z{-nd.delta, g.W} - dS1;
+        emit(r.pair.at[p], r.pair.at[p],
+             (r.pair.wt[p] * inv) * (rem * cell_pair_acc(za, za + d, -d, a, b)), Z{});
+    }
 }
 
 // ------------------------------------------------------------ channel tables
@@ -360,12 +625,28 @@ struct FrozenChannels {
         nu.push_back(v);
     }
     nu.push_back(numax);
+    if (g.finite_w) {
+        // Put the external (q, W) on the tables.
+        const auto insert = [](std::vector<double>& x, double v) {
+            const auto it = std::lower_bound(x.begin(), x.end(), v);
+            if (it == x.end() || it == x.begin()) {
+                return;
+            }
+            const double gap = 1.0e-3 * (*it - *(it - 1));
+            if (*it - v > gap && v - *(it - 1) > gap) {
+                x.insert(it, v);
+            }
+        };
+        insert(Q, qb);
+        insert(nu, Wb);
+        insert(nu, 2.0 * Wb);
+    }
 
     const GaussRule rule(10);
     std::vector<double> buf;
     const std::size_t nn = nu.size();
     map_kw(ex, Q.size(), nn, 4, buf, [&](std::size_t i, std::size_t j, double* o) {
-        store(o, chi_ph(Q[i], nu[j]));
+        store(o, g.finite_w ? chi_ph_stable(Q[i], nu[j]) : chi_ph(Q[i], nu[j]));
         const Z pp = chi_pp(Q[i], nu[j], g.k_cut_bar, rule);
         store(o + 2, j == 0 ? Z{pp.real(), 0.0} : pp);
     });
@@ -377,7 +658,7 @@ struct FrozenChannels {
         ch.u.chi[i] = load(&buf[4 * i]);
         ch.s.chi[i] = load(&buf[4 * i + 2]);
     }
-    ch.chi_t = chi_ph(qb, Wb);
+    ch.chi_t = g.finite_w ? chi_ph_stable(qb, Wb) : chi_ph(qb, Wb);
 
     // Reference ensemble for cross-channel coupling: k, k' on the Fermi
     // surface and fermionic frequencies drawn from the Fermi-sea distribution
@@ -531,10 +812,51 @@ struct Factors {
     double error{0.0};
 };
 
+/// Projection of M on a held basis F, so that the factors depend smoothly
+/// on the coupling. Returns false once the error has grown tenfold.
+[[nodiscard]] inline bool project_on_basis(const std::vector<Z>& M, std::size_t nq,
+                                           std::size_t nc, const Factors& basis, Factors& f)
+{
+    f.nq = nq;
+    f.nc = nc;
+    f.r = basis.r;
+    f.F = basis.F;
+    f.B.assign(f.r * nc, Z{});
+    for (std::size_t i = 0; i < nq; ++i) {
+        for (std::size_t a = 0; a < f.r; ++a) {
+            const Z cu = std::conj(f.F[i * f.r + a]);
+            for (std::size_t c = 0; c < nc; ++c) {
+                f.B[a * nc + c] += mul(cu, M[i * nc + c]);
+            }
+        }
+    }
+    double mx = 0.0, err = 0.0;
+    for (std::size_t i = 0; i < nq; i += 7) {
+        for (std::size_t c = 0; c < nc; c += 5) {
+            Z s{};
+            for (std::size_t a = 0; a < f.r; ++a) {
+                s += mul(f.F[i * f.r + a], f.B[a * nc + c]);
+            }
+            const Z m = M[i * nc + c];
+            mx = std::max(mx, std::abs(m));
+            err = std::max(err, std::abs(s - m));
+        }
+    }
+    f.error = mx > 0 ? err / mx : 0.0;
+    return f.error <= 10.0 * basis.error;
+}
+
 [[nodiscard]] inline Factors factorize(const std::vector<Z>& M, std::size_t nq, std::size_t nc,
-                                       double tol)
+                                       double tol, Factors* held = nullptr)
 {
     Factors f;
+    f.nq = nq;
+    f.nc = nc;
+    if (held != nullptr && held->nq == nq && held->nc == nc && held->r > 0 &&
+        project_on_basis(M, nq, nc, *held, f)) {
+        return f;
+    }
+    f = Factors{};
     f.nq = nq;
     f.nc = nc;
     if (nq == 1 || nc == 1) {
@@ -599,6 +921,13 @@ struct Factors {
         }
     }
     f.error = mx > 0 ? err / mx : 0.0;
+    if (held != nullptr) {
+        held->nq = nq;
+        held->nc = nc;
+        held->r = r;
+        held->F = f.F;
+        held->error = std::max(f.error, tol);
+    }
     return f;
 }
 
@@ -826,16 +1155,22 @@ template <std::size_t C>
 struct KernelGeometry {
     KernelDependence dep{KernelDependence::Full};
     PairGeometry u{}, s0{}, s1{};
+    /// Finite-W path: momentum bases of the u and s factors, held across
+    /// iterations so that truncation changes do not enter the fixed point.
+    mutable std::array<Factors, 2> basis{};
+    bool frozen_s{true};  ///< false: the s channel is supplied separately
 };
 
 [[nodiscard]] inline KernelGeometry build_kernel_geometry(const DynamicGrid& g,
                                                           const FrozenChannels& ch,
-                                                          KernelDependence dep)
+                                                          KernelDependence dep,
+                                                          bool frozen_s = true)
 {
     KernelGeometry kg;
     kg.dep = dep;
+    kg.frozen_s = frozen_s;
     kg.u = build_geometry(g, ch.u.Q, Chan::U, 0);
-    if (k_independent(dep)) {
+    if (k_independent(dep) && frozen_s) {
         kg.s0 = build_geometry(g, ch.s.Q, Chan::S, 0);
         kg.s1 = build_geometry(g, ch.s.Q, Chan::S, 1);
     }
@@ -847,6 +1182,17 @@ struct KernelGeometry {
     const std::size_t nw = g.w.size();
     std::vector<double> nu((nw + 1) * nw);
     const double sh = (1.0 + 2.0 * leg) * g.W;
+    if (g.finite_w) {
+        // Absolute frequencies on both legs: Phi_s(p + p' + W).
+        for (std::size_t o = 0; o <= nw; ++o) {
+            const double wo = o < nw ? g.w[o] : leg * g.W;
+            for (std::size_t v = 0; v < nw; ++v) {
+                nu[o * nw + v] =
+                    (chan == Chan::U ? wo - g.w[v] : wo + g.w[v] + g.W) / g.e_f;
+            }
+        }
+        return nu;
+    }
     for (std::size_t o = 0; o <= nw; ++o) {
         const double wo = o < nw ? g.w[o] : 0.0;
         for (std::size_t v = 0; v < nw; ++v) {
@@ -857,7 +1203,8 @@ struct KernelGeometry {
 }
 
 [[nodiscard]] inline Term make_term(const BubbleTable& tab, Z I, const std::vector<double>& nu,
-                                    const PairGeometry* geo, double tol)
+                                    const PairGeometry* geo, double tol,
+                                    Factors* held = nullptr)
 {
     Term t;
     t.geo = geo;
@@ -878,7 +1225,7 @@ struct KernelGeometry {
             M[i * nu.size() + c] = ladder(I, x);
         }
     }
-    t.f = factorize(M, nq, nu.size(), tol);
+    t.f = factorize(M, nq, nu.size(), tol, held);
     return t;
 }
 
@@ -901,6 +1248,69 @@ struct DynamicKernel {
     const std::size_t nw = g.w.size();
     const std::size_t nc = (nw + 1) * nw;
 
+    if (g.finite_w) {
+        // One factorization shared by both legs, so that truncation noise
+        // cancels in Sigma(k+q) - Sigma(k).
+        const auto joint = [&](const BubbleTable& tab, Z I, Chan c) {
+            auto a = column_freqs(g, c, 0);
+            const auto b = column_freqs(g, c, 1);
+            const std::size_t extra = c == Chan::U ? nw : nc;
+            a.insert(a.end(), b.end() - static_cast<std::ptrdiff_t>(extra), b.end());
+            const Factors F =
+                make_term(tab, I, a, nullptr, tol, &kg.basis[c == Chan::U ? 0 : 1]).f;
+            std::array<Factors, 2> out{F, F};
+            for (auto& o : out) {
+                o.nc = nc;
+                o.B.resize(F.r * nc);
+            }
+            for (std::size_t r = 0; r < F.r; ++r) {
+                const Z* row = &F.B[r * F.nc];
+                std::copy(row, row + nc, &out[0].B[r * nc]);
+                std::copy(row, row + nc, &out[1].B[r * nc]);
+                std::copy(row + nc, row + nc + extra, &out[1].B[r * nc + nc - extra]);
+            }
+            return out;
+        };
+        const auto fu = joint(ch.u, K.parquet.I_u, Chan::U);
+        if (!kg.frozen_s) {
+            K.factor_error = fu[0].error;
+            K.rank = fu[0].r;
+            for (std::size_t l = 0; l < 2; ++l) {
+                LegOperator& op = K.leg[l];
+                op.ni = g.nodes.size();
+                op.no = op.ni + 1;
+                op.nw = nw;
+                op.Kc = Lambda + K_phonon;
+                Term u;
+                u.geo = &kg.u;
+                u.f = fu[l];
+                project_geometry(u, l == 0 ? 2 : 1, ex);
+                op.terms.push_back(std::move(u));
+            }
+            return K;
+        }
+        const auto fs = joint(ch.s, Is, Chan::S);
+        K.factor_error = std::max(fu[0].error, fs[0].error);
+        K.rank = fu[0].r + fs[0].r;
+        for (std::size_t l = 0; l < 2; ++l) {
+            LegOperator& op = K.leg[l];
+            op.ni = g.nodes.size();
+            op.no = op.ni + 1;
+            op.nw = nw;
+            op.Kc = Lambda + K_phonon;
+            Term u, t;
+            u.geo = &kg.u;
+            u.f = fu[l];
+            t.geo = l == 0 ? &kg.s0 : &kg.s1;
+            t.f = fs[l];
+            project_geometry(u, l == 0 ? 2 : 1, ex);
+            project_geometry(t, l == 0 ? 2 : 1, ex);
+            op.terms.push_back(std::move(u));
+            op.terms.push_back(std::move(t));
+        }
+        return K;
+    }
+
     Term tu = make_term(ch.u, K.parquet.I_u, column_freqs(g, Chan::U, 0), &kg.u, tol);
     project_geometry(tu, 2, ex);
     K.factor_error = tu.f.error;
@@ -918,6 +1328,9 @@ struct DynamicKernel {
         op.nw = nw;
         op.Kc = Lambda + K_phonon;
         op.terms.push_back(tu);
+        if (!kg.frozen_s) {
+            continue;
+        }
         Term ts;
         ts.geo = k_independent(kg.dep) ? (l == 0 ? &kg.s0 : &kg.s1)
                                        : &kg.u;
@@ -999,6 +1412,46 @@ struct Propagators {
 {
     const std::size_t n = g.nodes.size(), nw = g.w.size();
     std::vector<double> buf;
+    if (g.finite_w) {
+        const PairRule rule = make_pair_rule(g, g.w);
+        PairSource src;
+        src.Sa = &S[0];
+        src.Sb = &S[1];
+        src.stride = nw + 1;
+        src.dmu = dmu;
+        map_kw(ex, n, 1, 6 * nw, buf, [&](std::size_t j, std::size_t, double* o) {
+            const KNode& nd = g.nodes[j];
+            std::vector<Z> E(nw);
+            const auto add = [&](const Stencil& t, Z x) {
+                for (std::size_t m = 0; m < t.n; ++m) {
+                    E[t.i[m]] += t.c[m] * x;
+                }
+            };
+            for_each_pair_weight(g, j, rule, src,
+                                 [&](const Stencil& at, const Stencil& dn, Z a, Z b) {
+                                     add(at, a + b);
+                                     add(dn, -b);
+                                 });
+            for (std::size_t v = 0; v < nw; ++v) {
+                const std::size_t p = j * (nw + 1) + v;
+                store(o + 6 * v, cell_G(Z{dmu, g.w[v]} - S[0][p], nd.xi_a, nd.xi_b));
+                store(o + 6 * v + 2,
+                      cell_G(Z{dmu - nd.delta, g.w[v]} - S[1][p], nd.xi_a, nd.xi_b));
+                // Consumers multiply by ww, which restores E.
+                store(o + 6 * v + 4, E[v] / g.ww[v]);
+            }
+        });
+        Propagators pr;
+        pr.G[0].resize(n * nw);
+        pr.G[1].resize(n * nw);
+        pr.P.resize(n * nw);
+        for (std::size_t p = 0; p < n * nw; ++p) {
+            pr.G[0][p] = load(&buf[6 * p]);
+            pr.G[1][p] = load(&buf[6 * p + 2]);
+            pr.P[p] = load(&buf[6 * p + 4]);
+        }
+        return pr;
+    }
     map_kw(ex, n, nw, 6, buf, [&](std::size_t j, std::size_t v, double* o) {
         const KNode& nd = g.nodes[j];
         const std::size_t p = j * (nw + 1) + v;
@@ -1049,11 +1502,18 @@ struct VertexSolution {
     return {Z{1.0, 0.0}, Z{n.kx + 0.5 * g.q, 0.0}, Z{n.kt, 0.0}};
 }
 
+/// Kernel part supplied outside `op`. Both return [i][o][c].
+struct VertexKernelExtra {
+    std::function<std::vector<Z>(const std::vector<Z>&)> pair;  ///< input WP
+    std::function<std::vector<Z>(const std::vector<Z>&, const std::vector<Z>&)> apply;
+};
+
 [[nodiscard]] inline VertexSolution solve_dynamic_vertex(const DynamicGrid& g,
                                                          const LegOperator& op,
                                                          const std::vector<Z>& P,
                                                          const KOmegaExecutor* ex,
-                                                         double tol = 1.0e-13, int max_it = 200)
+                                                         double tol = 1.0e-13, int max_it = 200,
+                                                         const VertexKernelExtra* extra = nullptr)
 {
     const std::size_t n = g.nodes.size(), nw = g.w.size();
     VertexSolution sol;
@@ -1071,6 +1531,9 @@ struct VertexSolution {
     }
     const std::size_t ob = (n * (nw + 1) + nw);
     sol.kernel_pair = apply_operator<1>(op, WP, nullptr, ex)[ob];
+    if (extra != nullptr) {
+        sol.kernel_pair += extra->pair(WP)[ob];
+    }
     std::vector<Z> gam = bare;
     std::array<Z, 3> prev = bare_vertex(g, g.obs);
     const auto bo = prev;
@@ -1080,7 +1543,13 @@ struct VertexSolution {
                 X[3 * p + c] = mul(WP[p], gam[3 * p + c]);
             }
         }
-        const auto Y = apply_operator<3>(op, X, nullptr, ex);
+        auto Y = apply_operator<3>(op, X, nullptr, ex);
+        if (extra != nullptr) {
+            const auto Z3 = extra->apply(X, gam);
+            for (std::size_t p = 0; p < Y.size(); ++p) {
+                Y[p] += Z3[p];
+            }
+        }
         double d = 0.0;
         for (std::size_t j = 0; j < n; ++j) {
             for (std::size_t v = 0; v < nw; ++v) {

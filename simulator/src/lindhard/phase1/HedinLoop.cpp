@@ -3931,6 +3931,8 @@ struct DynamicLoopState {
     double Lambda{0.0};
     double ref{0.0};
     double K_ph{0.0};
+    dyn::PairGeometryS pair_geo{};
+    dyn::WtiDecomposition decomposition{};
 };
 
 [[nodiscard]] double seconds_since(std::chrono::steady_clock::time_point t)
@@ -3957,17 +3959,37 @@ bool close_dynamic_loop(DynamicLoopState& st, const HedinStage1DynamicOptions& d
     const std::size_t n = g.nodes.size();
     const std::size_t nw = g.w.size();
     const std::size_t ob = n * (nw + 1) + nw;
+    const bool paired = dynamic.s_channel != dyn::PairChannel::Frozen;
     for (int iter = 0; iter < dynamic.max_iter; ++iter) {
         HedinStage1DynamicIteration row;
         row.iteration = iter;
         auto t0 = Clock::now();
         const dyn::DynamicKernel K = dyn::build_dynamic_kernel(g, ch, kg, Lambda, K_ph, ex);
+        dyn::PairKernel pk;
+        if (paired) {
+            // The functional takes the real part of the parquet coupling I_s.
+            pk.induced = dynamic.s_channel == dyn::PairChannel::Full;
+            pk.eq = dyn::build_pair_equilibrium(g, st.pair_geo, S, prop, S[0][ob].real(),
+                                                Z{K.parquet.I_s.real(), 0.0}, ex);
+        }
         row.seconds_kernel = since(t0);
         t0 = Clock::now();
 
         std::array<std::vector<Z>, 2> S_new{
             dyn::compute_sigma(g, K.leg[0], prop.G[0], ex),
             dyn::compute_sigma(g, K.leg[1], prop.G[1], ex)};
+        if (paired) {
+            const auto Ss = dyn::pair_sigma(g, pk.eq, prop.G[0], ex);
+            for (std::size_t l = 0; l < 2; ++l) {
+                for (std::size_t p = 0; p < S_new[l].size(); ++p) {
+                    S_new[l][p] += Ss[l][p];
+                }
+            }
+        }
+        std::array<std::vector<Z>, 2> G_used;
+        if (dynamic.decompose) {
+            G_used = prop.G;
+        }
         double dS = 0.0;
         for (std::size_t l = 0; l < 2; ++l) {
             for (std::size_t i = 0; i < n; ++i) {
@@ -3981,7 +4003,15 @@ bool close_dynamic_loop(DynamicLoopState& st, const HedinStage1DynamicOptions& d
         S = std::move(S_new);
         // Constant real shift keeps the Fermi surface at k_F; it cancels in R.
         prop = dyn::build_propagators(g, S, S[0][ob].real(), ex);
-        st.sol = dyn::solve_dynamic_vertex(g, K.leg[0], prop.P, ex);
+        if (paired) {
+            if (pk.induced) {
+                pk.resp = dyn::build_pair_response(g, st.pair_geo, pk.eq, S, S[0][ob].real(), ex);
+            }
+            const auto extra = dyn::pair_kernel_extra(pk, ex);
+            st.sol = dyn::solve_dynamic_vertex(g, K.leg[0], prop.P, ex, 1.0e-13, 200, &extra);
+        } else {
+            st.sol = dyn::solve_dynamic_vertex(g, K.leg[0], prop.P, ex);
+        }
         const dyn::VertexSolution& sol = st.sol;
         row.seconds_apply = since(t0);
 
@@ -4008,6 +4038,10 @@ bool close_dynamic_loop(DynamicLoopState& st, const HedinStage1DynamicOptions& d
         row.equation_residual = sol.residual;
         row.factor_error = K.factor_error;
         row.factor_rank = K.rank;
+        if (paired) {
+            row.factor_error = std::max(row.factor_error, pk.eq.factor_error);
+            row.factor_rank += pk.eq.rank;
+        }
         row.picard_iterations = sol.iterations;
         if (!std::isfinite(row.abs_R)) {
             throw std::runtime_error("stage-1 dynamic kernel produced a non-finite residual");
@@ -4019,7 +4053,15 @@ bool close_dynamic_loop(DynamicLoopState& st, const HedinStage1DynamicOptions& d
                           std::abs(row.parquet.I_t - prev.parquet.I_t), dS});
         }
         rows.push_back(row);
-        if (iter > 0 && row.fixed_point_residual <= dynamic.tol) {
+        const bool closed = iter > 0 && row.fixed_point_residual <= dynamic.tol;
+        if (dynamic.decompose && (closed || iter + 1 == dynamic.max_iter)) {
+            if (paired && !pk.induced) {
+                pk.resp = dyn::build_pair_response(g, st.pair_geo, pk.eq, S, S[0][ob].real(), ex);
+            }
+            st.decomposition = dyn::decompose_wti(g, K, Lambda, K_ph, G_used, prop.P, sol,
+                                                  paired ? &pk : nullptr, S, ex);
+        }
+        if (closed) {
             return true;
         }
         Lambda = Lambda0 * (sol.obs[0].real() / ref);
@@ -4064,8 +4106,15 @@ HedinStage1DynamicResult start_dynamic_loop(const HedinLoopOptions& options,
     const double e_f = 0.5 * k_f * k_f;
     const WtiGridPoint wti = make_minimum_wti_grid(k_f, e_f);
     const dyn::KOmegaExecutor* ex = dynamic.executor;
+    if (!std::isfinite(dynamic.omega_bar) || !std::isfinite(dynamic.q_bar) ||
+        dynamic.q_bar < 0.0 || dynamic.q_bar > 1.0) {
+        throw std::invalid_argument("stage-1 dynamic kernel: invalid (q, W)");
+    }
+    dyn::DynamicGridSpec spec = dynamic.grid;
+    spec.finite_w = dynamic.omega_bar > 0.0 && dynamic.dependence == dyn::KernelDependence::Full;
+    const double q_ext = dynamic.q_bar > 0.0 ? dynamic.q_bar * k_f : wti.q.x;
     const dyn::DynamicGrid g =
-        dyn::make_dynamic_grid(dynamic.grid, k_f, wti.q.x, dynamic.omega_bar * e_f);
+        dyn::make_dynamic_grid(spec, k_f, q_ext, dynamic.omega_bar * e_f);
     const std::size_t n = g.nodes.size();
     const std::size_t nw = g.w.size();
     out.k_f = k_f;
@@ -4080,7 +4129,23 @@ HedinStage1DynamicResult start_dynamic_loop(const HedinLoopOptions& options,
 
     dyn::FrozenChannels ch = dyn::build_frozen_channels(g, ex);
     out.chi_t = ch.chi_t;
-    dyn::KernelGeometry kg = dyn::build_kernel_geometry(g, ch, dynamic.dependence);
+    out.finite_w = g.finite_w;
+    out.omega_p_bar = std::sqrt(4.0 * std::numbers::pi * loop.fe.n) / e_f;
+    out.chi_u_ext = dyn::chi_ph_stable(g.q / k_f, g.W / e_f);
+    out.chi_s_ext = dyn::chi_pp(g.q / k_f, g.W / e_f, g.k_cut_bar, dyn::GaussRule(10));
+    for (const auto& e : ch.ens) {
+        out.chi_s_avg += e.weight * e.chi_s;
+        out.chi_u_avg += e.weight * e.chi_u;
+    }
+    const bool paired = dynamic.s_channel != dyn::PairChannel::Frozen;
+    if (paired && (dynamic.dependence != dyn::KernelDependence::Full || g.W < 0.0)) {
+        throw std::invalid_argument("pair functional requires the full kernel and W >= 0");
+    }
+    out.s_channel = dynamic.s_channel;
+    dyn::KernelGeometry kg = dyn::build_kernel_geometry(g, ch, dynamic.dependence, !paired);
+    if (paired) {
+        st.pair_geo = dyn::build_pair_geometry(g, dynamic.pair, ex);
+    }
 
     std::array<std::vector<Z>, 2> S;
     S[0].assign((n + 1) * (nw + 1), Z{});
@@ -4106,6 +4171,7 @@ HedinStage1DynamicResult start_dynamic_loop(const HedinLoopOptions& options,
     st.ref = ref;
     st.K_ph = K_ph;
     out.converged = close_dynamic_loop(st, dynamic, out.iterations);
+    out.decomposition = st.decomposition;
     out.frozen_inputs =
         frozen == std::array<Z, 4>{loop.P_majority, octagon.Pi, loop.W, cs_loop.D_cs};
     out.seconds_total = since(t_start);
@@ -4153,6 +4219,18 @@ struct OctagonState {
 void close_octagon(OctagonState& o, const HedinStage2OctagonOptions& stage2,
                    HedinStage2OctagonResult& out);
 
+/// Polarization of another species from the current dressed state.
+[[nodiscard]] oct::Polarization species_polarization(const OctagonState& o,
+                                                     const oct::SpeciesGrid& s, double dmu,
+                                                     const dyn::KOmegaExecutor* ex)
+{
+    if (o.st.g.finite_w) {
+        return oct::finite_w_polarization(o.maj, s, o.st.S, dmu, o.st.sol.field, ex);
+    }
+    return oct::integrate_polarization(s, oct::transferred_pair(o.maj, s, o.st.S, dmu, ex),
+                                       o.st.sol.field, ex);
+}
+
 void start_octagon(const HedinLoopOptions& options, const HedinStage2OctagonOptions& stage2,
                    OctagonState& o, HedinStage2OctagonResult& out)
 {
@@ -4161,10 +4239,9 @@ void start_octagon(const HedinLoopOptions& options, const HedinStage2OctagonOpti
     if (inner.dependence != dyn::KernelDependence::Full) {
         throw std::invalid_argument("stage-2 octagon requires the full dynamic kernel");
     }
-    // The shared frequency rule has no breakpoint at w = -W, so the
-    // integrated polarization is only reliable at W = 0.
-    if (inner.omega_bar != 0.0) {
-        throw std::invalid_argument("stage-2 octagon supports only the static point W = 0");
+    // On the imaginary axis the response at -W is the conjugate of that at W.
+    if (!(inner.omega_bar >= 0.0) || !std::isfinite(inner.omega_bar)) {
+        throw std::invalid_argument("stage-2 octagon requires a finite W >= 0");
     }
     if (!(options.lambda > 0.0) || stage2.max_iter < 2 || !(stage2.tol > 0.0)) {
         throw std::invalid_argument("stage-2 octagon: invalid options");
@@ -4180,7 +4257,7 @@ void start_octagon(const HedinLoopOptions& options, const HedinStage2OctagonOpti
     if (!out.stage1.converged) {
         throw std::runtime_error("stage-2 octagon requires a converged stage-1 loop");
     }
-    out.baseline_abs_R = 4.0280143689136659e-08;
+    out.baseline_abs_R = st.g.finite_w ? 4.0489328127015249e-08 : 4.0280143689136659e-08;
     out.schur_mode = stage2.use_schur ? stage2.schur_mode : oct::SchurMode::Off;
     out.use_schur = out.schur_mode != oct::SchurMode::Off;
     out.P0 = loop.P_majority;
@@ -4199,16 +4276,21 @@ void start_octagon(const HedinLoopOptions& options, const HedinStage2OctagonOpti
     const dyn::KOmegaExecutor* ex = inner.executor;
     const auto& g = st.g;
     oct::SpeciesGrid& maj = o.maj;
-    maj = oct::make_species_grid(inner.grid, g.k_f, 1.0, g.q, g.W);
+    maj = oct::make_species_grid(g.spec, g.k_f, 1.0, g.q, g.W);
     oct::SpeciesGrid& min = o.min;
     min =
-        oct::make_species_grid(inner.grid, out.k_f_minority, 1.0, g.q, g.W);
+        oct::make_species_grid(g.spec, out.k_f_minority, 1.0, g.q, g.W);
     oct::SpeciesGrid& ion = o.ion;
     ion =
-        oct::make_species_grid(inner.grid, out.k_f_ion, out.ion_mass, g.q, g.W);
+        oct::make_species_grid(g.spec, out.k_f_ion, out.ion_mass, g.q, g.W);
     const auto bare_check = [&](const oct::SpeciesGrid& s, Z& num, Z& exact) {
         std::array<std::vector<Z>, 2> zero{std::vector<Z>(st.S[0].size()),
                                            std::vector<Z>(st.S[0].size())};
+        if (g.finite_w) {
+            num = oct::finite_w_polarization(maj, s, zero, 0.0, {}, ex).P_red;
+            exact = dyn::chi_ph_stable(s.grid.q / s.grid.k_f, s.grid.W / s.grid.e_f);
+            return;
+        }
         num = oct::integrate_polarization(s, dyn::build_propagators(s.grid, zero, 0.0, ex).P,
                                           {}, ex)
                   .P_red;
@@ -4277,10 +4359,8 @@ void close_octagon(OctagonState& o, const HedinStage2OctagonOptions& stage2,
         const double dmu = st.S[0][ob].real();
         const auto& gamma = st.sol.field;
         row.P_majority = oct::integrate_polarization(maj, st.prop.P, gamma, ex);
-        row.P_minority = oct::integrate_polarization(
-            min, oct::transferred_pair(maj, min, st.S, dmu, ex), gamma, ex);
-        row.Pi = oct::integrate_polarization(
-            ion, oct::transferred_pair(maj, ion, st.S, dmu, ex), gamma, ex);
+        row.P_minority = species_polarization(o, min, dmu, ex);
+        row.Pi = species_polarization(o, ion, dmu, ex);
 
         const auto w = oct::solve_screened_W(out.v, row.P_majority.P_red);
         row.W_electron = w.x;
@@ -4372,6 +4452,7 @@ void close_octagon(OctagonState& o, const HedinStage2OctagonOptions& stage2,
         }
     }
     out.chi_frozen = out.chi_frozen && st.ch.chi_t == chi_t0;
+    out.decomposition = st.decomposition;
 }
 
 }  // namespace
@@ -4436,12 +4517,8 @@ HedinStage3FlowResult run_hedin_stage3_cs_flow(const HedinLoopOptions& options,
         const double dmu = o.st.S[0][ob].real();
         const auto& gamma = o.st.sol.field;
         const auto Pm = oct::integrate_polarization(o.maj, o.st.prop.P, gamma, ex);
-        const Z Pn = oct::integrate_polarization(
-                         o.min, oct::transferred_pair(o.maj, o.min, o.st.S, dmu, ex), gamma, ex)
-                         .P_red;
-        const Z Pi = oct::integrate_polarization(
-                         o.ion, oct::transferred_pair(o.maj, o.ion, o.st.S, dmu, ex), gamma, ex)
-                         .P_red;
+        const Z Pn = species_polarization(o, o.min, dmu, ex).P_red;
+        const Z Pi = species_polarization(o, o.ion, dmu, ex).P_red;
         const auto& v0 = last.vertices;
         const auto sp0 = solve_boson_split(work.v, work.lambda, v0.ep, v0.phph, Pm.P_red, Pn, Pi);
         csflow::FlowDrivers drv;
@@ -4466,7 +4543,7 @@ HedinStage3FlowResult run_hedin_stage3_cs_flow(const HedinLoopOptions& options,
 
         HedinStage3FlowPoint pt;
         pt.step = n;
-        pt.flow = csflow::advance(v0, drv, flow.d_ell, mass);
+        pt.flow = csflow::advance_on_slice(v0, drv, flow.d_ell, mass, g.q, g.W);
         pt.vertices = pt.flow.after;
         pt.ell_e = n * flow.d_ell;
         pt.ell_ph = pt.ell_e * res.dual_omega;

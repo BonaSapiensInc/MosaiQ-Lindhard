@@ -38,6 +38,8 @@ struct FlowStep {
     FlowDrivers drivers{};
     double d_ell_e{0.0};
     double d_ell_ph{0.0};
+    double q{0.0};  ///< absolute (q, W) slice on which the drivers were taken
+    double W{0.0};
 };
 
 [[nodiscard]] inline CsRgLocalDrivers to_local(const FlowVertices& v, const FlowDrivers& d)
@@ -75,6 +77,26 @@ struct FlowStep {
             throw std::runtime_error("CS flow: vertex left the positive finite range");
         }
     }
+    return s;
+}
+
+/// Same Euler step on a fixed (q, W) slice. The drivers are the real parts
+/// of W_el, D_full, Pi and GG closed at that slice.
+[[nodiscard]] inline FlowStep advance_on_slice(const FlowVertices& v, const FlowDrivers& d,
+                                               double d_ell_e, double ion_mass, double q,
+                                               double W)
+{
+    if (!(q > 0.0) || !(W >= 0.0) || !std::isfinite(q) || !std::isfinite(W)) {
+        throw std::invalid_argument("CS flow: invalid (q, W) slice");
+    }
+    for (const double x : {d.W, d.D, d.Pi, d.GG}) {
+        if (!std::isfinite(x)) {
+            throw std::runtime_error("CS flow: non-finite driver");
+        }
+    }
+    FlowStep s = advance(v, d, d_ell_e, ion_mass);
+    s.q = q;
+    s.W = W;
     return s;
 }
 
